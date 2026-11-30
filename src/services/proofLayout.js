@@ -197,9 +197,9 @@ function prepareBrief(brief, input = {}) {
       const d = JSON.parse(JSON.stringify(original));
       const savedManual=d.placement || d.manualScale || (d.anchor && d.anchor!=='region') || Number(d.offsetXmm) || Number(d.offsetYmm) || Object.values(product.calibrations || {}).some(c=>c.regions?.[positionName(d.position)]);
       if(!savedManual)d.scaleVersion=4;
-      // New requests opt into body-panel placement. Retained proofs must keep
-      // their accepted automatic geometry when reopened or regenerated.
-      if(!savedManual && d.placementVersion == null && !brief.proofDesignId && !brief.testProofId)d.placementVersion=2;
+      // Apply new placement rules only to fresh briefs. Retained automatic
+      // geometry stays tied to the version that produced the proof.
+      if(!savedManual && d.placementVersion == null && !brief.proofDesignId && !brief.testProofId)d.placementVersion=3;
       d.id = d.id || `product-${pi}-decoration-${di}`;
       d.position = positionName(d.position, product);
       d.method = d.method || product.method || brief.method || '';
@@ -360,7 +360,7 @@ function placementFor(d, asset, garment, calibration = {}) {
       const edge=calibration.neckRight || garment.landmarks?.neckRight;
       const right=edge?.x ?? garment.placementProfile?.neckRight;
       if(Number.isFinite(right))x=position==='left breast'?right:1-right;
-      const breastGeometry=d.placementVersion===2 ? garment.breastGeometry : null;
+      const breastGeometry=d.placementVersion===2 || d.placementVersion===3 ? garment.breastGeometry : null;
       const bodyAnchor=(breastGeometry || garment.landmarks)?.[position==='left breast'?'leftBreast':'rightBreast'];
       if(!calibrated && !manual && Number.isFinite(bodyAnchor?.x)){
         x=bodyAnchor.x;
@@ -377,6 +377,16 @@ function placementFor(d, asset, garment, calibration = {}) {
         if(body){const centre=body.left+body.width/2,clearance=body.width*.02;
           x=position==='left breast'?Math.max(x,centre+clearance+width/2):Math.min(x,centre-clearance-width/2);
         }
+      }
+    }
+    const reviewed = d.placementVersion === 3 && !manual && !calibrated
+      ? garment.reviewedPlacements?.[position] : null;
+    if (reviewed) {
+      const reviewedX = reviewed.x ?? x;
+      const reviewedY = reviewed.centreY == null ? reviewed.top : reviewed.centreY - height / 2;
+      if (fitsRegion({x:reviewedX,y:reviewedY,width,height,region})) {
+        x = reviewedX;
+        y = reviewedY;
       }
     }
   }

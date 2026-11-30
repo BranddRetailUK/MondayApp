@@ -2,7 +2,7 @@ const test=require('node:test');
 const assert=require('node:assert/strict');
 const {gunzipSync}=require('node:zlib');
 const {automaticGarmentProfile}=require('../src/services/proofArtwork');
-const {placementFor,prepareBrief}=require('../src/services/proofLayout');
+const {fitsRegion,placementFor,prepareBrief}=require('../src/services/proofLayout');
 const {chestGeometry}=require('../src/services/proofChestGeometry');
 const fixtures=require('./fixtures/proof-chest-silhouettes.json').samples;
 const asset={width:100.1,height:20.9};
@@ -15,6 +15,7 @@ const mark=extra=>({position:'left breast',widthMm:100.1,placementVersion:2,...e
 test('all seven corrected silhouettes improve without product-code rules or the accidental resize',()=>{
  for(const f of fixtures){
   const g=garment(f),old=placementFor(mark({placementVersion:undefined}),asset,g),next=placementFor(mark(),asset,g);
+  assert.deepEqual(placementFor(mark({placementVersion:3}),asset,g),next,f.label+' retains the approved anchor');
   assert.ok(Math.abs(old.x-f.originalX)<1e-9,f.label+' original reproduction');
   assert.ok(Math.abs(next.x-f.manual.x)<.025,f.label+' chest panel');
   assert.ok(Math.hypot(next.x-f.manual.x,next.y-f.manual.y)<Math.hypot(old.x-f.manual.x,old.y-f.manual.y)*.45,f.label+' improves overall position');
@@ -47,8 +48,48 @@ test('uncertain, compact and fragmented silhouettes retain the fallback',()=>{
 });
 test('placement version persists and retained proofs are never silently migrated',()=>{
  const brief=extra=>({...extra,products:[{name:'Polo',decorations:[{position:'left breast',widthMm:100.1}]}]});
- const fresh=prepareBrief(brief({}));assert.equal(fresh.products[0].decorations[0].placementVersion,2);
+ const fresh=prepareBrief(brief({}));assert.equal(fresh.products[0].decorations[0].placementVersion,3);
  for(const extra of [{proofDesignId:'saved'},{testProofId:'test'}])assert.equal(prepareBrief(brief(extra)).products[0].decorations[0].placementVersion,undefined);
  const manual=brief({});manual.products[0].decorations[0].placement={x:.65,y:.25};assert.equal(prepareBrief(manual).products[0].decorations[0].placementVersion,undefined);
- fresh.proofDesignId='saved';assert.equal(prepareBrief(fresh).products[0].decorations[0].placementVersion,2);
+ fresh.proofDesignId='saved';assert.equal(prepareBrief(fresh).products[0].decorations[0].placementVersion,3);
+ fresh.products[0].decorations[0].placementVersion=2;
+ assert.equal(prepareBrief(fresh).products[0].decorations[0].placementVersion,2);
+});
+
+test('reviewed anchors adjust only the named positions on the matching photos',()=>{
+ const cases=[
+  {code:'JC011',name:'T-shirt',view:'front',hash:'a71ff8b00a9c742c07afc42dcbf79c7f58ac669e29c3eb2603a9934c8fa69dc3',position:'left breast',width:100,centreY:.253},
+  {code:'180M',name:'T-shirt',view:'front',hash:'2b724119d3f549fa81dbe1f2dd91a6cb21325481f86f674c1c09c08aceb4deee',position:'right breast',width:80,centreY:.261},
+  {code:'RS88',name:'Padded bodywarmer',view:'back',hash:'e90f40915df2d75a072774ac976fa78379f05e246b11003f7fdbc3bed6042483',position:'back',width:270,x:.489,top:.349},
+  {code:'K986',name:'Training shorts',view:'front',hash:'d99c7afc294ab474dc625c377b42f59f5fb5c7c901cff4432f8e5331d54319cd',position:'right leg',width:100,x:.202,centreY:.303},
+ ];
+ for(const {code,name,view,hash,position,width,x,top,centreY} of cases){
+  const base={width:320,height:640,confident:true,mask:new Uint8Array(320*640).fill(1),view,sourceHash:hash};
+  const product={code,name};
+  const g={...base,...automaticGarmentProfile(product,base,view)};
+  const d={position,widthMm:width,placementVersion:3,scaleVersion:4};
+  const art={width:100,height:53.5};
+  const previous=placementFor({...d,placementVersion:2},art,g);
+  const next=placementFor(d,art,g);
+  assert.ok(fitsRegion(next),code);
+  assert.equal(next.x,x ?? previous.x,code);
+  assert.ok(Math.abs(next.y-(top ?? (centreY-next.height/2)))<1e-9,code);
+  assert.equal(next.width,previous.width,code);
+  assert.equal(next.height,previous.height,code);
+  for(const changed of [{...base,sourceHash:'different'},{...base,confident:false}]){
+   const other={...changed,...automaticGarmentProfile(product,changed,view)};
+   assert.equal(other.reviewedPlacements,undefined,code);
+   assert.deepEqual(placementFor(d,art,other),placementFor({...d,placementVersion:2},art,other),code);
+  }
+  assert.equal(automaticGarmentProfile({...product,code:'OTHER'},base,view).reviewedPlacements,undefined,code);
+  assert.equal(automaticGarmentProfile(product,base,view==='front'?'back':'front').reviewedPlacements,undefined,code);
+  assert.equal(automaticGarmentProfile({...product,measurements:{flatChestWidthMm:550}},base,view).reviewedPlacements,undefined,code);
+  for(const override of [{placement:{x:.53,y:.30}},{offsetYmm:5}]){
+   assert.deepEqual(placementFor({...d,...override},art,g),placementFor({...d,...override,placementVersion:2},art,g),code);
+  }
+  const measurement={referenceMm:550,start:{x:.04,y:.5},end:{x:.95,y:.5}};
+  assert.deepEqual(placementFor(d,art,g,measurement),placementFor({...d,placementVersion:2},art,g,measurement),code);
+  const tooWide={...d,widthMm:1100};
+  assert.deepEqual(placementFor(tooWide,art,g),placementFor({...tooWide,placementVersion:2},art,g),code);
+ }
 });

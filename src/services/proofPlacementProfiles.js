@@ -17,6 +17,40 @@ const STYLE_PROFILES = {
   RX350: 'hoodie', AFP2: 'hoodedOuterwear', LV290: 'tee',
   LV370: 'polo', SS8: 'sweatshirt', '03824': 'fleece',
 };
+// Reviewed placement coordinates are tied to the exact garment photograph.
+// A different crop, colourway or generated view must use its regular anchors.
+const REVIEWED_PHOTO_PLACEMENTS = {
+  JC011: {
+    front: {
+      sourceHash: 'a71ff8b00a9c742c07afc42dcbf79c7f58ac669e29c3eb2603a9934c8fa69dc3',
+      positions: {'left breast': {centreY: .253}, 'right breast': {centreY: .253}},
+    },
+  },
+  '180M': {
+    front: {
+      sourceHash: '2b724119d3f549fa81dbe1f2dd91a6cb21325481f86f674c1c09c08aceb4deee',
+      positions: {'left breast': {centreY: .261}, 'right breast': {centreY: .261}},
+    },
+  },
+  RS88: {
+    back: {
+      sourceHash: 'e90f40915df2d75a072774ac976fa78379f05e246b11003f7fdbc3bed6042483',
+      positions: {back: {x: .489, top: .349}},
+    },
+  },
+  K986: {
+    front: {
+      sourceHash: 'd99c7afc294ab474dc625c377b42f59f5fb5c7c901cff4432f8e5331d54319cd',
+      positions: {'right leg': {x: .202, centreY: .303}},
+    },
+  },
+};
+
+function reviewedPhotoPlacements(product, view, sourceHash) {
+  const code = String(product.code || '').trim().toUpperCase();
+  const photo = REVIEWED_PHOTO_PLACEMENTS[code]?.[view];
+  return photo && photo.sourceHash === sourceHash ? photo.positions : undefined;
+}
 
 function garmentSizeProfile(product = {}) {
   const code = String(product.code || '').toUpperCase().replace(/^([A-Z]+)0+(?=\d)/,'$1');
@@ -88,4 +122,4 @@ function automaticTop(position, view, height, profile = PROFILES.tee) {
   return null; // Nape and hem retain their existing explicit region defaults.
 }
 
-module.exports = { placementProfile, automaticTop, garmentSizeProfile };
+module.exports = { placementProfile, automaticTop, garmentSizeProfile, reviewedPhotoPlacements };

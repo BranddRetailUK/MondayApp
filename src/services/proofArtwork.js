@@ -1,6 +1,6 @@
 const sharp = require('sharp');
 const { PDFDocument } = require('pdf-lib');
-const { placementProfile, garmentSizeProfile } = require('./proofPlacementProfiles');
+const { placementProfile, garmentSizeProfile, reviewedPhotoPlacements } = require('./proofPlacementProfiles');
 // Shared visual reference for unmeasured images (29140 screenshot and the
 // user's 100 mm sleeve-width cue). Never applies to supplied measurements.
 const UNMEASURED_REFERENCE_SCALE = 1.55;
@@ -259,6 +259,7 @@ function automaticGarmentProfile(product, garment, view, referenceGarment) {
   const breastGeometry = !measured && profile.breastPanelFraction == null && !profile.printableRegions &&
     ['tee','polo','sweatshirt','hoodie','fleece','outerwear','hoodedOuterwear'].includes(profile.family)
     ? require('./proofChestGeometry').chestGeometry(garment,view) : null;
-  return {breastGeometry,torsoRegion,chestPanels,referencePxPerMm,estimatedPxPerMm,unrefinedPxPerMm,legacyPxPerMm,scaleSource,estimatedTorsoMm:torsoMm,...sizing,placementProfile:profile,landmarks:{...breastAnchors,neckRight:{x:profile.neckRight,y:collarY},collar:{x:.5,y:collarY},hem:{x:.5,y:.97}}};
+  const reviewedPlacements = !measured && garment.confident ? reviewedPhotoPlacements(product,view,garment.sourceHash) : undefined;
+  return {breastGeometry,reviewedPlacements,torsoRegion,chestPanels,referencePxPerMm,estimatedPxPerMm,unrefinedPxPerMm,legacyPxPerMm,scaleSource,estimatedTorsoMm:torsoMm,...sizing,placementProfile:profile,landmarks:{...breastAnchors,neckRight:{x:profile.neckRight,y:collarY},collar:{x:.5,y:collarY},hem:{x:.5,y:.97}}};
 }
 module.exports={visibleBounds,rasterPdf,prepareArtwork,analyseGarment,coverage,fitSleeve,automaticGarmentProfile};
