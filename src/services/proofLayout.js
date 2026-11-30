@@ -199,7 +199,7 @@ function prepareBrief(brief, input = {}) {
       if(!savedManual)d.scaleVersion=4;
       // Apply new placement rules only to fresh briefs. Retained automatic
       // geometry stays tied to the version that produced the proof.
-      if(!savedManual && d.placementVersion == null && !brief.proofDesignId && !brief.testProofId)d.placementVersion=3;
+      if(!savedManual && d.placementVersion == null && !brief.proofDesignId && !brief.testProofId)d.placementVersion=4;
       d.id = d.id || `product-${pi}-decoration-${di}`;
       d.position = positionName(d.position, product);
       d.method = d.method || product.method || brief.method || '';
@@ -360,7 +360,7 @@ function placementFor(d, asset, garment, calibration = {}) {
       const edge=calibration.neckRight || garment.landmarks?.neckRight;
       const right=edge?.x ?? garment.placementProfile?.neckRight;
       if(Number.isFinite(right))x=position==='left breast'?right:1-right;
-      const breastGeometry=d.placementVersion===2 || d.placementVersion===3 ? garment.breastGeometry : null;
+      const breastGeometry=d.placementVersion>=2 ? garment.breastGeometry : null;
       const bodyAnchor=(breastGeometry || garment.landmarks)?.[position==='left breast'?'leftBreast':'rightBreast'];
       if(!calibrated && !manual && Number.isFinite(bodyAnchor?.x)){
         x=bodyAnchor.x;
@@ -379,7 +379,7 @@ function placementFor(d, asset, garment, calibration = {}) {
         }
       }
     }
-    const reviewed = d.placementVersion === 3 && !manual && !calibrated
+    const reviewed = d.placementVersion >= 3 && !manual && !calibrated
       ? garment.reviewedPlacements?.[position] : null;
     if (reviewed) {
       const reviewedX = reviewed.x ?? x;
@@ -388,6 +388,11 @@ function placementFor(d, asset, garment, calibration = {}) {
         x = reviewedX;
         y = reviewedY;
       }
+    }
+    if (d.placementVersion >= 4 && position === 'back' && !reviewed && !manual && !calibrated &&
+        garment.crewBackTop < y && height >= .18 && height <= .25) {
+      const candidate = {x,y:garment.crewBackTop,width,height,region};
+      if (fitsRegion(candidate) && require('./proofArtwork').coverage(garment,candidate) >= .96) y = candidate.y;
     }
   }
   if (!explicit && d.anchor && d.anchor !== 'region') {

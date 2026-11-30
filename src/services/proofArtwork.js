@@ -260,6 +260,10 @@ function automaticGarmentProfile(product, garment, view, referenceGarment) {
     ['tee','polo','sweatshirt','hoodie','fleece','outerwear','hoodedOuterwear'].includes(profile.family)
     ? require('./proofChestGeometry').chestGeometry(garment,view) : null;
   const reviewedPlacements = !measured && garment.confident ? reviewedPhotoPlacements(product,view,garment.sourceHash) : undefined;
-  return {breastGeometry,reviewedPlacements,torsoRegion,chestPanels,referencePxPerMm,estimatedPxPerMm,unrefinedPxPerMm,legacyPxPerMm,scaleSource,estimatedTorsoMm:torsoMm,...sizing,placementProfile:profile,landmarks:{...breastAnchors,neckRight:{x:profile.neckRight,y:collarY},collar:{x:.5,y:collarY},hem:{x:.5,y:.97}}};
+  // A high, visible centre neckline and a separate torso silhouette describe
+  // the flat crew-back photos used to establish this clearance.
+  const crewBackTop = view==='back' && !measured && garment.confident && profile.crewBackClearance != null &&
+    collarY<=.055 && torsoRegion?.width>=.35 && torsoRegion.width<=.75 ? collarY+profile.crewBackClearance : undefined;
+  return {breastGeometry,reviewedPlacements,crewBackTop,torsoRegion,chestPanels,referencePxPerMm,estimatedPxPerMm,unrefinedPxPerMm,legacyPxPerMm,scaleSource,estimatedTorsoMm:torsoMm,...sizing,placementProfile:profile,landmarks:{...breastAnchors,neckRight:{x:profile.neckRight,y:collarY},collar:{x:.5,y:collarY},hem:{x:.5,y:.97}}};
 }
 module.exports={visibleBounds,rasterPdf,prepareArtwork,analyseGarment,coverage,fitSleeve,automaticGarmentProfile};

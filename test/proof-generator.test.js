@@ -611,6 +611,9 @@ test('user-confirmed 29140 preserves all six artwork sizes and positions',()=>{
   const p=layout.placementFor(mark({position:ref.position,widthMm:ref.widthMm}),ref.artwork,garment);
   for(const key of ['x','y','width','height'])assert.ok(Math.abs(p[key]-ref.expected[key])<1e-9,`${ref.product.code} ${ref.view} ${key} changed from confirmed proof`);
   assert.ok(layout.fitsRegion(p));
+  if(ref.view==='back')assert.deepEqual(
+    layout.placementFor(mark({position:ref.position,widthMm:ref.widthMm,placementVersion:4}),ref.artwork,garment),
+    p,`${ref.product.code} back is outside the new medium crew-back guide`);
  }
 });
 

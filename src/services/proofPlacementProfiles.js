@@ -99,7 +99,9 @@ function placementProfile(product = {}) {
   } : {};
   // Approved Oxford references expose wider chest panels than tees.
   const oxford = /^(?:KK|K)0?3(?:50|60)$/.test(code) ? {breastPanelFraction: .28} : {};
-  return { family, ...PROFILES[family], ...breast, ...oxford, ...hiVis };
+  const crewBackClearance = family==='tee' && /\b(?:t[- ]?shirt|tee|(?:cool|performance|pro) t)\b/.test(name)
+    ? .145 : family==='sweatshirt' && !/zip|polo/.test(name) ? .154 : undefined;
+  return { family, ...PROFILES[family], ...breast, ...oxford, ...hiVis, crewBackClearance };
 }
 
 

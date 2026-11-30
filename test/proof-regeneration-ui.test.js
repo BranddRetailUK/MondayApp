@@ -299,6 +299,39 @@ test('placement loading waits for rendered image readiness',async()=>{
  let done=false;const pending=context.load().then(()=>done=true);await new Promise(resolve=>setImmediate(resolve));assert.equal(done,false);release();await pending;assert.equal(done,true);
 });
 
+test('replacing retained artwork refreshes its preview with the same assignment, method and manual geometry',async()=>{
+ const item={id:'assigned-logo',file:new File(['old'],'logo.ai'),assignment:'Left breast',notes:'Keep placement',backgroundMode:'auto',url:'old-image'};
+ const brief={products:[{decorations:[{artworkId:item.id,method:'transfer print',widthMm:'90',placement:{x:.64,y:.22}}]}]};
+ const snapshot=structuredClone(brief);
+ const events=[];
+ const card={replaceWith:()=>events.push('card')};
+ const context={File,busy:false,uploadMode:'artwork',artworks:[item],design:{hasSource:true},currentBrief:brief,currentPreview:{pages:[]},preflightDetails:{},
+   setCreating(){},setFeedback(message,error){events.push([message,error]);},prepareArtworkFile:async()=>{},markDirty:()=>events.push('dirty'),
+   URL:{revokeObjectURL:value=>events.push(value)},renderArtwork:()=>({querySelector:()=>({focus(){}})}),
+   renderEditor(){},loadPlacementPreview:async()=>{events.push('preview');context.currentPreview={pages:[]};},
+   sourceChanged:()=>{throw Error('Do not reparse an existing brief');}};
+ const sourceBlock=source.slice(source.indexOf('  function artworkFileIssue('),source.indexOf('  function renderArtwork(item)'));
+ vm.runInNewContext(sourceBlock+';this.replace=replaceArtwork;',context);
+ await context.replace(item,new File(['new'],'logo.eps'),card);
+ assert.equal(context.artworks[0].file.name,'logo.eps');
+ assert.equal(context.artworks[0].id,item.id);
+ assert.equal(context.artworks[0].assignment,item.assignment);
+ assert.deepEqual(brief,snapshot);
+ assert.deepEqual(events.slice(0,4),['card','old-image','dirty','preview']);
+ assert.equal(context.busy,false);
+ assert.equal(context.preflightDetails.hidden,true);
+ const attached=context.artworks[0];
+ await context.replace(attached,new File(['invalid'],'logo.ai'),card);
+ assert.equal(context.artworks[0],attached);
+ assert.match(events.at(-1)[0],/Create PDF Compatible File/);
+ assert.equal(context.busy,false);
+ context.crypto=require('node:crypto').webcrypto;
+ await context.replace(attached,new File(['changed'],'logo.eps'),card);
+ assert.match(context.artworks[0].file.name,/^logo - [a-f\d]{12}\.eps$/);
+ assert.equal(await context.artworks[0].file.text(),'changed');
+ assert.deepEqual(brief,snapshot);
+});
+
 test('regenerate stays busy in the editor during delayed preflight',async()=>{
  const h=harness();let releaseCheck;const check=new Promise(resolve=>releaseCheck=resolve);
  h.context.preflightBrief=()=>check;

@@ -426,7 +426,7 @@
       setUploadMode(data.source.brief?.uploadMode);
       for(const saved of data.artworks){
         const file=new File([Uint8Array.from(atob(saved.data),c=>c.charCodeAt(0))],saved.name,{type:saved.type||''});
-        const item={id:saved.id,file,assignment:saved.assignment||'',notes:saved.notes||'',backgroundMode:saved.backgroundMode||'auto',threadColours:saved.threadColours||[],threadCodes:saved.threadCodes||[],runoutFilename:saved.runoutFilename||'',url:file.type.startsWith('image/')?URL.createObjectURL(file):''};artworks.push(item);renderArtwork(item);
+        const item={id:saved.id,file,assignment:saved.assignment||'',notes:saved.notes||'',backgroundMode:saved.backgroundMode||'auto',threadColours:saved.threadColours||[],threadCodes:saved.threadCodes||[],runoutFilename:saved.runoutFilename||'',url:file.type.startsWith('image/')?URL.createObjectURL(file):''};artworks.push(item);artworksNode.append(renderArtwork(item));
       }
       currentBrief=data.source.brief;currentPreview=null;dirty=true;
       if(currentBrief){if(sandbox){delete currentBrief.proofDesignId;delete currentBrief.proofSourceOrderId;delete currentBrief.proofRevision;currentBrief.testProofId=job.id;}else{currentBrief.proofSourceOrderId=job.sourceOrderId||null;currentBrief.proofRevision=job.revision;currentBrief.proofDesignId=job.id;}renderEditor();
@@ -617,20 +617,75 @@
   dropzone.addEventListener('drop', (event) => addFiles(event.dataTransfer.files));
   reviewButton.addEventListener('click', () => reviewBrief([]));
 
+  function artworkFileIssue(file) {
+    if(uploadMode==='mockup'&&!/\.(png|jpe?g|webp)$/i.test(file.name))return 'Upload a PNG, JPG or WebP mock up.';
+    if(!/\.(png|jpe?g|webp|svg|pdf|eps|ai|ttf|otf|pxf|dst)$/i.test(file.name))return `Unsupported file: ${file.name}`;
+    if(file.size>10*1024*1024)return 'Each artwork must be no larger than 10 MB.';
+    return '';
+  }
+
   async function addFiles(files) {
     if(busy)return;
     const {pairRunoutFiles}=await import('/proof-thread-swatches.mjs');
     if(busy)return;
     for (const {file,runout} of pairRunoutFiles(Array.from(files || []))) {
-      if(uploadMode==='mockup'&&!/\.(png|jpe?g|webp)$/i.test(file.name)){setFeedback('Upload a PNG, JPG or WebP mock up.',true);continue;}
       if (artworks.length >= 20) { setFeedback('Add no more than 20 artwork files.', true); break; }
-      if (!/\.(png|jpe?g|webp|svg|pdf|eps|ai|ttf|otf|pxf|dst)$/i.test(file.name)) { setFeedback(`Unsupported file: ${file.name}`, true); continue; }
+      const issue=artworkFileIssue(file);
+      if(issue){setFeedback(issue,true);continue;}
       const item = { id: crypto.randomUUID(), backgroundMode: 'auto', file, pendingRunout:runout, assignment: '', notes: '', url: file.type.startsWith('image/') ? URL.createObjectURL(file) : '' };
-      if (file.size > 10 * 1024 * 1024) { setFeedback('Each artwork must be no larger than 10 MB.', true); continue; }
       sourceChanged();
       artworks.push(item);
-      renderArtwork(item);
+      artworksNode.append(renderArtwork(item));
     }
+  }
+
+  async function replaceArtwork(item,file,card) {
+    if(busy||!file)return;
+    const index=artworks.indexOf(item);
+    if(index===-1)return;
+    const issue=artworkFileIssue(file);
+    if(issue){setFeedback(issue,true);return;}
+    const isFont=name=>/\.(ttf|otf)$/i.test(name);
+    if(isFont(item.file.name)!==isFont(file.name)){
+      setFeedback(isFont(item.file.name)?'Choose a TTF or OTF font.':'Choose artwork for this position.',true);
+      return;
+    }
+    busy=true;setCreating(true);
+    const {id,assignment,notes,backgroundMode}=item;
+    const replacement={id,assignment,notes,backgroundMode,file,url:''};
+    try{
+      if(/\.ai$/i.test(file.name)&&await file.slice(0,4).text()!=='%PDF'){
+        throw Error('Save the Illustrator file with Create PDF Compatible File enabled and upload it again.');
+      }
+      // Keep the previous bytes in pre-print when a replacement uses its name.
+      if(design?.hasSource&&file.name.toLowerCase()===item.file.name.toLowerCase()){
+        const [incoming,previous]=await Promise.all([file,item.file].map(async original=>
+          Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await original.arrayBuffer())),byte=>byte.toString(16).padStart(2,'0')).join('')));
+        if(incoming!==previous){
+          const dot=file.name.lastIndexOf('.');
+          replacement.file=new File([file],`${file.name.slice(0,dot).slice(0,175)} - ${incoming.slice(0,12)}${file.name.slice(dot)}`,{type:file.type,lastModified:file.lastModified});
+        }
+      }
+      await prepareArtworkFile(replacement.file,true,replacement);
+      if(artworks[index]!==item)return;
+      if(file.type.startsWith('image/'))replacement.url=URL.createObjectURL(replacement.file);
+      const nextCard=renderArtwork(replacement);
+      artworks[index]=replacement;
+      card.replaceWith(nextCard);
+      if(item.url)URL.revokeObjectURL(item.url);
+      nextCard.querySelector('.proof-replace').focus({preventScroll:true});
+      preflightDetails.hidden=true;
+      if(!currentBrief){sourceChanged();return;}
+      const refresh=Boolean(currentPreview);
+      currentPreview=null;
+      markDirty(false);
+      if(refresh&&!/\.dst$/i.test(file.name))await loadPlacementPreview();
+      else renderEditor();
+      setFeedback('Artwork replaced. Regenerate proof to save your edits.');
+    }catch(error){
+      if(artworks[index]===replacement)renderEditor();
+      setFeedback(error.message,true);
+    }finally{busy=false;setCreating(false);}
   }
 
   function renderArtwork(item) {
@@ -665,7 +720,6 @@
     remove.className = 'proof-remove';
     remove.textContent = 'Remove';
     remove.setAttribute('aria-label', `Remove ${item.file.name}`);
-    remove.disabled = busy;
     remove.addEventListener('click', () => {
       if (busy) return;
       const index = artworks.indexOf(item);
@@ -675,13 +729,24 @@
       card.remove();
       sourceChanged();
     });
-    title.append(name, remove);
+    const replace=document.createElement('button');
+    replace.type='button';replace.className='proof-secondary-button proof-replace';replace.textContent='Replace';
+    replace.setAttribute('aria-label',`Replace artwork ${item.file.name}`);
+    const replacementInput=document.createElement('input');
+    replacementInput.type='file';replacementInput.accept=input.accept;replacementInput.hidden=true;
+    replace.addEventListener('click',()=>{if(!busy)replacementInput.click();});
+    replacementInput.addEventListener('change',()=>{
+      const file=replacementInput.files[0];replacementInput.value='';
+      replaceArtwork(item,file,card);
+    });
+    const actions=document.createElement('div');actions.className='proof-artwork-actions';actions.append(replace,remove,replacementInput);
+    title.append(name,actions);
     const fileType = document.createElement('span');
     fileType.className = 'proof-artwork-type';
     fileType.textContent = item.file.name.split('.').pop().toUpperCase();
     body.append(title);
     if(!/\.dst$/i.test(item.file.name))body.append(fileType);
-    if(uploadMode==='mockup'){card.append(thumb,body);artworksNode.append(card);return;}
+    if(uploadMode==='mockup'){card.append(thumb,body);return card;}
     if (/\.(pxf|dst)$/i.test(item.file.name)) {
       const status=document.createElement('p');body.append(status);
       const refresh=async()=>{
@@ -779,7 +844,7 @@
       }
     }
     card.append(thumb, body);
-    artworksNode.append(card);
+    return card;
   }
 
   async function renderArtworkThumbnail(file,thumb){
