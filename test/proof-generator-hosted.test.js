@@ -19,6 +19,60 @@ async function serve(router, run) {
 }
 const production = { 'x-test-email': 'production@ultimatepromotions.co.uk' };
 
+test('placement changes on a saved proof retain unspecified methods and accept PDF-compatible Illustrator artwork', async () => {
+  const pdf = await require('pdf-lib').PDFDocument.create();
+  pdf.addPage([100, 100]).drawRectangle({ x: 10, y: 10, width: 70, height: 50 });
+  const bytes = Buffer.from(await pdf.save());
+  const id = '63e1c738-442f-4b7b-bb02-ee0e1b6eccdc';
+  const mark = {id:'breast',position:'left breast',artworkId:'logo',widthMm:'90',method:''};
+  const saved = {products:[{code:'RX151',name:'Pro t-shirt',colour:'Navy',supplier:'ralawise',instanceId:'shirt',decorations:[mark]}]};
+  const edited = structuredClone(saved);
+  edited.products[0].decorations[0].placement = {x:.64,y:.22};
+  edited.proofDesignId = id;
+  let queued = 0;
+  const designs = {
+    get:async () => ({id,hasPdf:true,savedRevision:1,designNumber:'29209',folderName:'29209 Example'}),
+    retainedSource:async () => ({source:{brief:saved}}),
+    queueSave:async (_id,_key,_revision,_bytes,brief,originals) => {
+      queued++;
+      assert.deepEqual(brief.products[0].decorations[0].placement,{x:.64,y:.22});
+      assert.equal(brief.products[0].decorations[0].method,'');
+      assert.equal(originals[0].originalname,'logo.ai');
+      assert.deepEqual(originals[0].buffer,bytes);
+      return {id};
+    },
+  };
+  const form = (brief,includeOriginals=false,art=bytes) => {
+    const data = new FormData();
+    data.append('brief',JSON.stringify(brief));
+    data.append('artworkDetails',JSON.stringify([{id:'logo',originalName:'logo.ai'}]));
+    data.append('artworks',new Blob([art]),'logo.ai');
+    if(includeOriginals)data.append('originalArtworks',new Blob([art]),'logo.ai');
+    return data;
+  };
+  await serve(createRouter({designs,enrich:async()=>{},generateViews:async()=>{},build:async()=>({bytes,pages:[],issues:[]})}),async url=>{
+    const post = (endpoint,body,headers=production) => fetch(`${url}/${endpoint}`,{method:'POST',body,headers});
+    const check = await (await post('preflight',form(edited))).json();
+    assert.equal(check.ready,true,JSON.stringify(check.issues));
+    const newCheck = await (await post('preflight',form(saved))).json();
+    assert.deepEqual(newCheck.issues.map(issue=>issue.path),['products.0.decorations.0.method']);
+    const changedPosition = structuredClone(edited);
+    changedPosition.products[0].decorations[0].position='right breast';
+    const changedCheck = await (await post('preflight',form(changedPosition))).json();
+    assert.deepEqual(changedCheck.issues.map(issue=>issue.path),['products.0.decorations.0.method']);
+    const invalidArt = await (await post('preflight',form(edited,false,Buffer.from('Illustrator without embedded PDF')))).json();
+    assert.match(invalidArt.issues[0].message,/Create PDF Compatible File/);
+    const started=await post('views',JSON.stringify({brief:check.brief}),{...production,'content-type':'application/json'});
+    assert.equal(started.status,202);
+    const {jobId}=await started.json();
+    const views=await (await fetch(`${url}/views/${jobId}`,{headers:production})).json();
+    assert.equal(views.state,'complete',views.error);
+    const generated=await post('generate',form(views.brief,true));
+    assert.equal(generated.status,200,await generated.text());
+    assert.equal(queued,1);
+  });
+});
+
 test('hosted access denies every endpoint to anonymous, ordinary and DTF-only accounts', async () => {
   let calls = 0;
   await serve(createRouter({ parse: async () => { calls++; }, status: async () => { calls++; } }), async url => {

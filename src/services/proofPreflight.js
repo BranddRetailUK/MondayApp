@@ -19,8 +19,25 @@ function checkArtworkPages(brief,artworks,request) {
   return null;
 }
 
+function retainedProduct(savedBrief, product) {
+  const matches = (savedBrief?.products || []).filter(saved =>
+    saved.code === product.code && saved.colour === product.colour && saved.supplier === product.supplier &&
+    (product.instanceId ? saved.instanceId === product.instanceId : !saved.instanceId));
+  return matches.length === 1 ? matches[0] : null;
+}
+
+function hasRetainedUnspecifiedMethod(savedBrief, savedProduct, product, decoration) {
+  const matches = (savedProduct?.decorations || []).filter(saved =>
+    (!decoration.id || !saved.id || saved.id === decoration.id) &&
+    positionName(saved.position, savedProduct) === positionName(decoration.position, product) &&
+    saved.artworkId === decoration.artworkId &&
+    (saved.text || '') === (decoration.text || '') &&
+    (saved.fontArtworkId || '') === (decoration.fontArtworkId || ''));
+  return matches.length === 1 && !(matches[0].method || savedProduct.method || savedBrief.method);
+}
+
 // Read-only checks: never repair a brief by guessing or replace supplied artwork.
-function assess(brief,artworks=[],request='') {
+function assess(brief,artworks=[],request='',savedBrief=null) {
   const issues=[];
   const add=(path,message,options)=>issues.push({path,message,...(options?{options}:{})});
   const ack=(path,message,evidence)=>{
@@ -33,6 +50,7 @@ function assess(brief,artworks=[],request='') {
   if(pageIssue)add('products',pageIssue);
   (brief.products||[]).forEach((p,pi)=>{
     const base=`products.${pi}`,label=p.code||`Garment ${pi+1}`;
+    const savedProduct=retainedProduct(savedBrief,p);
     if(!p.code)add(`${base}.code`,`${label}: enter the supplier product code.`);
     if(!p.colour||p.visual?.matched===false)add(`${base}.colour`,`${label}: select the exact catalogue colour${p.visual?.lookupIssue?' ('+p.visual.lookupIssue.replaceAll('_',' ')+')':''}.`,p.visual?.availableColours);
     if(!p.decorations?.length)add(base,`${label}: add decoration details to the request.`);
@@ -43,7 +61,9 @@ function assess(brief,artworks=[],request='') {
       const options=positionOptions(p), allowed=options.map(option=>typeof option==='string'?option:option.value);
       const legacyShortsHem=typeof options[0]==='object' && ['left hem','right hem'].includes(positionName(d.position));
       if(!allowed.includes(positionName(d.position))&&!legacyShortsHem&&!headwearIssues.some(issue=>issue.path===`decorations.${di}.position`))add(`${path}.position`,`${name}: select the position as worn.`,options);
-      if(!d.method)add(`${path}.method`,`${name}: specify the decoration method.`,['embroidery','transfer print']);
+      if(!(d.method || p.method || brief.method) && !hasRetainedUnspecifiedMethod(savedBrief,savedProduct,p,d)){
+        add(`${path}.method`,`${name}: specify the decoration method.`,['embroidery','transfer print']);
+      }
       const sizeValid=positive(d.widthMm)||positive(d.heightMm);
       if((!sizeValid&&d.sizeTbc!==true)|| (d.widthMm&&!positive(d.widthMm)) || (d.heightMm&&!positive(d.heightMm)) || d.dimensionIssues?.length)add(`${path}.widthMm`,`${name}: confirm artwork width or height in mm; one axis is sufficient.`);
       const asset=artworks.find(a=>a.id===d.artworkId&&!/\.(ttf|otf)$/i.test(a.originalName));
@@ -70,12 +90,13 @@ function assess(brief,artworks=[],request='') {
 async function inspect(file,details){
   const result={...details,digest:createHash('sha256').update(file.buffer).digest('hex')};
   if(/\.(ttf|otf)$/i.test(file.originalname))return result;
-  if(/\.pdf$/i.test(file.originalname)){
+  if(/\.pdf$/i.test(file.originalname)||file.buffer.subarray(0,4).toString()==='%PDF'){
     const pdf=await require('pdf-lib').PDFDocument.create();
     const asset=await require('./proofArtwork').prepareArtwork(pdf,{file,backgroundMode:details.backgroundMode||'auto'});
     const inspected=await inspect({originalname:'preview.png',buffer:Buffer.from(asset.preview.split(',')[1],'base64')},details);
     return {...inspected,digest:result.digest};
   }
+  if(/\.ai$/i.test(file.originalname))throw Error('Save the Illustrator file with Create PDF Compatible File enabled and upload it again.');
   const sharp=require('sharp');
   const metadata=await sharp(file.buffer,{limitInputPixels:40_000_000}).metadata();
   const {data,info}=await sharp(file.buffer,{limitInputPixels:40_000_000}).resize({width:1024,height:1024,fit:'inside',withoutEnlargement:true}).toColourspace('srgb').ensureAlpha().raw().toBuffer({resolveWithObject:true});

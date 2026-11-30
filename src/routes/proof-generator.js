@@ -18,6 +18,14 @@ const { isProofGeneratorUser, prepareSandboxBrief } = require('../services/proof
 function createRouter({ requireProduction = true, parse = parseProofBrief, enrich = enrichProofProducts, build = buildProof, status = proofRuntimeStatus, generateViews = ensureGeneratedViews, searchProducts = searchProofProducts, convertEps = require('../services/digitisingEps').rasterize, designs, tests, promotions } = {}) {
   const router = express.Router();
   const designJobs=()=>designs || (designs=designService(require('../db/pool')));
+  async function savedPreflightBrief(brief, design) {
+    if (!brief.proofDesignId || brief.uploadMode === 'mockup') return null;
+    const service = designJobs();
+    design ??= await service.get(brief.proofDesignId);
+    if (!design.hasPdf || !(design.savedRevision > 0)) return null;
+    const retained = await service.retainedSource?.(design.id);
+    return retained?.source?.brief || null;
+  }
   async function restoreRetainedVisuals(brief){
     if(brief.uploadMode==='mockup'||!brief.proofDesignId)return null;
     const service=designJobs();
@@ -233,7 +241,7 @@ function createRouter({ requireProduction = true, parse = parseProofBrief, enric
       if(brief.uploadMode!=='mockup')await enrich(brief);
       const retainedLoader=await restoreRetainedVisuals(brief);
       if(brief.uploadMode!=='mockup')await require('../services/proofHeadwearViews').restorePreparedHeadwearViews(brief,preparedHeadwear);
-      if(brief.preflightVersion===1){const check=require('../services/proofPreflight').assess(brief,brief.preflightAssets||[],brief.preflightRequest);if(!check.ready)throw Error(check.issues.map(i=>i.message).join(' '));}
+      if(brief.preflightVersion===1){const check=require('../services/proofPreflight').assess(brief,brief.preflightAssets||[],brief.preflightRequest,await savedPreflightBrief(brief));if(!check.ready)throw Error(check.issues.map(i=>i.message).join(' '));}
       if(brief.uploadMode!=='mockup')await generateViews(brief,{allowGenerate:true,...(retainedLoader?{download:retainedLoader}:{}),onProgress:progress=>Object.assign(job,progress)});
       job.brief=brief;job.state='complete';
     }).catch(error=>{job.state='failed';job.error=error.message;console.error('Proof garment views failed:',error.message);})
@@ -264,7 +272,7 @@ function createRouter({ requireProduction = true, parse = parseProofBrief, enric
         if(asset&&/\.dst$/i.test(asset.originalName))d.threadColours=asset.threadColours||[];
       }
       brief.preflightVersion=1;brief.preflightAssets=assets;
-      return res.json({brief,...assess(brief,assets,brief.preflightRequest||'')});
+      return res.json({brief,...assess(brief,assets,brief.preflightRequest||'',await savedPreflightBrief(brief))});
     }catch(error){return res.status(400).json({error:error.message});}
   }));
   router.post('/parse', exclusive(async (req, res) => {
@@ -364,7 +372,7 @@ function createRouter({ requireProduction = true, parse = parseProofBrief, enric
       if(brief.preflightVersion===1&&req.path!=='/placement-preview'){
         const {assess,inspect}=require('../services/proofPreflight');
         const assets=await Promise.all(req.files.map((file,i)=>inspect(file,details[i]).catch(error=>({...details[i],error:error.message}))));
-        const check=assess(brief,assets,brief.preflightRequest);
+        const check=assess(brief,assets,brief.preflightRequest,await savedPreflightBrief(brief,design));
         if(!check.ready)return res.status(422).json({error:check.issues.map(i=>i.message).join(' '),issues:check.issues});
       }
       const retainedGarmentLoader=brief.uploadMode!=='mockup'&&design&&designJobs().garmentLoader?await designJobs().garmentLoader(design.id):null;
