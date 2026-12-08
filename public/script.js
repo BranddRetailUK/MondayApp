@@ -2,6 +2,7 @@
 
 const ENDPOINTS = {
   testData: '/api/test-dashboard/board',
+  testEmbroideryPhoto: (itemId) => `/api/test-dashboard/items/${encodeURIComponent(itemId)}/embroidery-photo`,
   testStatusColumn: (itemId) => `/api/test-dashboard/items/${encodeURIComponent(itemId)}/status-column`,
   testCheckboxColumn: (itemId) => `/api/test-dashboard/items/${encodeURIComponent(itemId)}/checkbox-column`,
   testTextColumn: (itemId) => `/api/test-dashboard/items/${encodeURIComponent(itemId)}/text-column`,
@@ -3091,28 +3092,44 @@ async function selectStatusOption(option) {
     return;
   }
 
-  if (shouldConfirmTestDashboardCompletedStatus(state, option)) {
-    const confirmed = await confirmTestDashboardCompletedStatus(state);
-    if (!confirmed) return;
-  }
-
   __statusUpdateInFlight += 1;
 
-  updateCachedBoardStatusValue(state.itemId, state.columnId, option, context);
-  rerenderBoardContext(context);
+  const confirmCompletion = shouldConfirmTestDashboardCompletedStatus(state, option);
+  const completing = confirmCompletion ||
+    (normalizeColumnTitle(state.columnTitle) === 'STATUS' && normalizeColumnTitle(option.label) === 'INVOICED');
+  if (!completing) {
+    updateCachedBoardStatusValue(state.itemId, state.columnId, option, context);
+    rerenderBoardContext(context);
+  }
 
+  const saveStatus = (checkOnly = false) => fetch(getStatusColumnEndpoint(state.itemId), {
+    method: 'PUT',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      columnId: state.columnId,
+      label: option.clear ? '' : option.label,
+      clear: option.clear === true,
+      ...(checkOnly ? { checkOnly: true } : {}),
+    })
+  });
+  const needsPhoto = async response => response.status === 409 &&
+    (await response.clone().json().catch(() => null))?.code === 'embroidery_photo_required';
   try {
-    const response = await fetch(getStatusColumnEndpoint(state.itemId), {
-      method: 'PUT',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        columnId: state.columnId,
-        label: option.clear ? '' : option.label,
-        clear: option.clear === true
-      })
-    });
-    if (!response.ok) throw new Error(await readApiError(response));
+    let photoRequired = false;
+    if (completing) {
+      const check = await saveStatus(true);
+      photoRequired = await needsPhoto(check);
+      if (!check.ok && !photoRequired) throw new Error(await readApiError(check));
+      if (!photoRequired && confirmCompletion && !await confirmTestDashboardCompletedStatus(state)) return;
+    }
+
+    if (!photoRequired) {
+      const response = await saveStatus();
+      photoRequired = await needsPhoto(response);
+      if (!response.ok && !photoRequired) throw new Error(await readApiError(response));
+    }
+    if (photoRequired && !await captureTestDashboardEmbroideryPhoto(state, saveStatus)) return;
     await loadBoardForContext(context, { forceRefresh: true });
   } catch (err) {
     console.warn('Status update failed', err);
@@ -3135,6 +3152,98 @@ async function selectStatusOption(option) {
   } finally {
     __statusUpdateInFlight = Math.max(0, __statusUpdateInFlight - 1);
   }
+}
+
+function captureTestDashboardEmbroideryPhoto(state, saveStatus) {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'embroidery-completion-photo';
+  dialog.setAttribute('aria-labelledby', 'embroidery-completion-photo-title');
+  dialog.innerHTML = `
+    <h2 id="embroidery-completion-photo-title">Photograph the finished embroidery</h2>
+    <p data-photo-job></p>
+    <p>Take a clear photo of the finished garment. It will be saved in the order’s Files before the job is completed.</p>
+    <input type="file" accept="image/*" capture="environment" id="embroidery-completion-photo-input" class="embroidery-photo-input">
+    <label for="embroidery-completion-photo-input" class="embroidery-photo-picker">Take photo</label>
+    <img data-photo-preview alt="Selected finished garment photo" hidden>
+    <p data-photo-message role="status" aria-live="polite"></p>
+    <div class="test-dashboard-complete-confirm-actions">
+      <button class="test-dashboard-complete-confirm-button cancel" type="button" data-photo-cancel>Cancel</button>
+      <button class="test-dashboard-complete-confirm-button confirm" type="button" data-photo-save disabled>Save photo and complete</button>
+    </div>`;
+  dialog.querySelector('[data-photo-job]').textContent = state.itemName || state.itemId;
+  const input = dialog.querySelector('input');
+  const picker = dialog.querySelector('label');
+  if (!window.matchMedia('(pointer: coarse)').matches) picker.textContent = 'Choose photo';
+  const preview = dialog.querySelector('[data-photo-preview]');
+  const status = dialog.querySelector('[data-photo-message]');
+  const cancel = dialog.querySelector('[data-photo-cancel]');
+  const save = dialog.querySelector('[data-photo-save]');
+  const returnFocus = document.activeElement;
+  let photo, objectUrl, busy = false, saved = false;
+  const releasePreview = () => {
+    if (objectUrl) URL.revokeObjectURL(objectUrl);
+    objectUrl = null;
+  };
+  input.addEventListener('change', () => {
+    if (!input.files?.length) return;
+    photo = input.files[0];
+    releasePreview();
+    preview.hidden = true;
+    if (!photo.size || photo.size > 15 * 1024 * 1024) {
+      status.textContent = 'Choose a photo no larger than 15 MB.';
+      photo = null;
+    } else {
+      objectUrl = URL.createObjectURL(photo);
+      preview.src = objectUrl;
+      preview.hidden = false;
+      picker.textContent = 'Change photo';
+      status.textContent = '';
+    }
+    save.disabled = !photo;
+  });
+  preview.addEventListener('error', () => { preview.hidden = true; });
+  cancel.addEventListener('click', () => dialog.close('cancel'));
+  dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
+  save.addEventListener('click', async () => {
+    if (busy || (!photo && !saved)) return;
+    busy = true;
+    input.disabled = cancel.disabled = save.disabled = true;
+    try {
+      if (!saved) {
+        status.textContent = 'Saving photo…';
+        const body = new FormData();
+        body.append('photo', photo);
+        const result = await fetch(ENDPOINTS.testEmbroideryPhoto(state.itemId), {
+          method: 'POST', credentials: 'include', body,
+        });
+        if (!result.ok) throw new Error(await readApiError(result));
+        saved = true;
+        picker.hidden = true;
+      }
+      status.textContent = 'Photo saved. Completing job…';
+      const result = await saveStatus();
+      if (!result.ok) throw new Error(await readApiError(result));
+      dialog.close('completed');
+    } catch (error) {
+      save.textContent = saved ? 'Retry completion' : 'Retry photo upload';
+      const detail = error.message === 'Failed to fetch' ? 'Check your connection and try again.' : error.message;
+      status.textContent = saved ? `Photo saved. Completion wasn’t confirmed. ${detail}` : detail;
+    } finally {
+      busy = cancel.disabled = save.disabled = false;
+      input.disabled = saved;
+    }
+  });
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => {
+      releasePreview();
+      const complete = dialog.returnValue === 'completed';
+      dialog.remove();
+      if (!complete) returnFocus?.focus?.();
+      resolve(complete);
+    }, { once: true });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  });
 }
 
 function shouldBlockDashboardCompletion(state, option, user = window.ultimateHubUser) {

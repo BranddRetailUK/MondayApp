@@ -1,5 +1,8 @@
 const express = require('express');
 const crypto = require('crypto');
+const multer = require('multer');
+const { PHOTO_KEY, MAX_PHOTO_BYTES, embroideryCompletionScope, hasEmbroideryCompletionPhoto,
+  embroideryPhotoRequired, prepareEmbroideryPhoto } = require('../services/embroideryCompletionPhoto');
 const { fetchProductionLinks, productionLink, saveLinkedProductionJob, readyLinkedProductionParent } = require('../services/dashboardProductionJobs');
 const pool = require('../db/pool');
 const { fullName } = require('../services/hubAuth');
@@ -18,6 +21,7 @@ const {
   folderForColumn,
   publicIdForUpload,
   signUpload,
+  uploadBuffer,
   destroyAsset,
   requireCloudinaryConfig,
 } = require('../services/cloudinaryDashboard');
@@ -81,6 +85,18 @@ const {
 } = require('../services/dashboardAutomation');
 
 const protectedRouter = express.Router();
+const receiveEmbroideryPhoto = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_PHOTO_BYTES, files: 1, fields: 0, parts: 2 },
+}).single('photo');
+
+function readEmbroideryPhoto(req, res, next) {
+  receiveEmbroideryPhoto(req, res, error => {
+    if (!error) return next();
+    res.status(error.code === 'LIMIT_FILE_SIZE' ? 413 : 400)
+      .json({ error: 'Choose one image no larger than 15 MB.' });
+  });
+}
 
 const EDITABLE_STATUS_TITLES = new Set(['STATUS', 'PRIORITY']);
 const EDITABLE_TEXT_TITLES = new Set(['NOTES']);
@@ -361,12 +377,19 @@ protectedRouter.put('/api/test-dashboard/items/:jobId/status-column', async (req
       });
     }
 
-    if (!privateJob && ['COMPLETED', 'INVOICED'].includes(requestedLabel.toUpperCase())) {
-      const children = await pool.query(`SELECT 1 FROM dashboard_production_jobs p
-        JOIN test_dashboard_private_jobs d ON d.id=p.dashboard_job_id
-        WHERE p.source_order_id=$1 AND COALESCE(UPPER(d.column_values->$2->>'text'),'') <> 'COMPLETED' LIMIT 1`,
-      [sourceOrderId, TEST_DASHBOARD_COLUMN_IDS.STATUS]);
-      if (children.rows.length) return res.status(409).json({ error: 'Complete all linked production jobs before completing this order' });
+    const completing = columnTitle === 'STATUS' && !clearRequested &&
+      ['COMPLETED', 'INVOICED'].includes(normalizeColumnTitle(requestedLabel));
+    const checkOnly = req.body?.checkOnly === true;
+    if (checkOnly && !completing) return res.status(400).json({ error: 'This check only applies to completion' });
+    let hasLinkedJobs = false;
+    if (!privateJob && !splitItem && completing) {
+      const children = await pool.query(`SELECT COUNT(*)::int AS total,
+        COUNT(*) FILTER (WHERE UPPER(d.column_values->$2->>'text')='COMPLETED')::int AS completed
+        FROM dashboard_production_jobs p JOIN test_dashboard_private_jobs d ON d.id=p.dashboard_job_id
+        WHERE p.source_order_id=$1`, [job.source_order_id, TEST_DASHBOARD_COLUMN_IDS.STATUS]);
+      const { total, completed } = children.rows[0];
+      hasLinkedJobs = total > 0;
+      if (completed < total) return res.status(409).json({ error: 'Complete all linked production jobs before completing this order' });
     }
 
     const state = privateJob ? job : await fetchJobState(job.source_order_id);
@@ -376,7 +399,7 @@ protectedRouter.put('/api/test-dashboard/items/:jobId/status-column', async (req
       !privateJob &&
       !splitItem &&
       normalizeColumnTitle(column.title) === 'STATUS' &&
-      normalizeColumnTitle(requestedLabel) === DASHBOARD_SPLIT_COMPLETED_STATUS &&
+      completing &&
       resolveDashboardSplitState(job, columnValues)
     ) {
       return res.status(409).json({
@@ -435,6 +458,18 @@ protectedRouter.put('/api/test-dashboard/items/:jobId/status-column', async (req
       }
     }
 
+    if (completing && !splitItem) {
+      const link = privateJob ? await productionLink(pool, jobId) : null;
+      const previous = getColumnText(columnValues[TEST_DASHBOARD_COLUMN_IDS.STATUS]) || job.dashboard_status;
+      const scope = privateJob
+        ? (link && embroideryCompletionScope({ state, linkedJobId: jobId }))
+        : embroideryCompletionScope({ job, state, hasLinkedJobs });
+      if (scope && !['COMPLETED', 'INVOICED'].includes(normalizeColumnTitle(previous)) &&
+          !await hasEmbroideryCompletionPhoto(pool, link?.source_order_id || job.source_order_id, scope)) {
+        throw embroideryPhotoRequired();
+      }
+    }
+
     if (
       splitItem &&
       normalizeColumnTitle(column.title) === 'STATUS' &&
@@ -446,12 +481,15 @@ protectedRouter.put('/api/test-dashboard/items/:jobId/status-column', async (req
         column,
         branch: splitItem.branch,
         selectedOption,
+        checkOnly,
       });
       if (!result) {
         return res.status(409).json({ error: 'This split job is no longer active' });
       }
       return res.json(result);
     }
+
+    if (checkOnly) return res.json({ ready: true });
 
     if (selectedOption) {
       columnValues[columnId] = statusValue(column, selectedOption.label, selectedOption.index);
@@ -510,6 +548,7 @@ protectedRouter.put('/api/test-dashboard/items/:jobId/status-column', async (req
       archived: saved.archived,
     });
   } catch (err) {
+    if (err.code === 'embroidery_photo_required') return res.status(err.statusCode).json({ error: err.message, code: err.code });
     console.error('PUT /api/test-dashboard/items/:jobId/status-column', err);
     if (err.code === 'production_release_blocked') return res.status(err.statusCode).json({ error: err.message, code: err.code });
     res.status(500).json({ error: 'Failed to update Tuesday Dashboard status column' });
@@ -828,6 +867,66 @@ protectedRouter.post('/api/test-dashboard/items/:jobId/label-printed', async (re
   }
 });
 
+protectedRouter.post('/api/test-dashboard/items/:jobId/embroidery-photo', readEmbroideryPhoto, async (req, res) => {
+  const jobId = clean(req.params.jobId);
+  const split = parseSplitDashboardItemId(jobId);
+  let asset;
+  try {
+    if (isDashboardCompletionBlocked({ user: req.hubUser, columnTitle: 'STATUS', label: 'COMPLETED' })) {
+      return res.status(403).json({ error: DASHBOARD_COMPLETION_BLOCK_MESSAGE });
+    }
+    let job, state, scope;
+    if (isPrivateDashboardJobId(jobId)) {
+      const [link, child] = await Promise.all([productionLink(pool, jobId), fetchPrivateDashboardJob(jobId)]);
+      if (link && child) {
+        job = await fetchDashboardJob(link.source_order_id);
+        scope = embroideryCompletionScope({ state: child, linkedJobId: jobId });
+      }
+    } else if (split || /^\d+$/.test(jobId)) {
+      job = await fetchDashboardJob(split?.sourceOrderId ?? Number(jobId));
+      if (job) {
+        state = await fetchJobState(job.source_order_id);
+        const activeSplit = resolveDashboardSplitState(job, state?.column_values || {});
+        const { rows } = await pool.query('SELECT 1 FROM dashboard_production_jobs WHERE source_order_id=$1 LIMIT 1', [job.source_order_id]);
+        if (!rows.length && Boolean(split) === Boolean(activeSplit)) {
+          scope = embroideryCompletionScope({ job, state, splitBranch: split?.branch });
+        }
+      }
+    }
+    if (!job || !scope) return res.status(409).json({ error: 'This row is not an active embroidery job. Refresh the dashboard.' });
+    if (await hasEmbroideryCompletionPhoto(pool, job.source_order_id, scope)) return res.json({ saved: true });
+
+    let photo;
+    try { photo = await prepareEmbroideryPhoto(req.file?.buffer); }
+    catch (error) { return res.status(400).json({ error: error.message }); }
+    const column = { id: TEST_DASHBOARD_COLUMN_IDS.FILES, title: 'FILES' };
+    const filename = `Embroidery swatch - ${job.order_no || job.source_order_id}.jpg`;
+    asset = await uploadBuffer(photo, {
+      folder: folderForColumn(column, job.order_no || job.source_order_id),
+      publicId: `embroidery-swatch-${crypto.randomUUID()}`,
+      filename,
+      resourceType: 'image',
+    });
+    if (!asset?.secure_url || !asset?.public_id || asset.resource_type !== 'image' ||
+        !['jpg', 'jpeg'].includes(asset.format)) throw new Error('Photo storage did not return a JPEG');
+    const result = await pool.query(
+      `INSERT INTO test_dashboard_files (source_order_id, column_id, column_title,
+         public_id, secure_url, resource_type, format, original_filename, bytes, width, height,
+         metadata, created_by_user_id, created_by_name, updated_at)
+       VALUES ($1,$2,$3,$4,$5,'image',$6,$7,$8,$9,$10,$11,$12,$13,NOW()) RETURNING *`,
+      [job.source_order_id, column.id, column.title, asset.public_id, asset.secure_url, asset.format,
+        filename, asset.bytes, asset.width, asset.height, { [PHOTO_KEY]: scope },
+        req.hubUser?.id || null, req.hubUser ? fullName(req.hubUser) : null]
+    );
+    asset = null;
+    return res.status(201).json({ saved: true, file: dbFileToApi(result.rows[0]) });
+  } catch (err) {
+    if (asset?.public_id) await destroyAsset(asset.public_id, 'image').catch(() => {});
+    console.error('Embroidery completion photo could not be saved', err);
+    return res.status(500).json({ error: 'Photo could not be saved. The job is still open. Please try again.' });
+  }
+});
+
 protectedRouter.post('/api/test-dashboard/uploads/signature', async (req, res) => {
   const jobId = clean(req.body?.jobId);
   const privateJob = isPrivateDashboardJobId(jobId);
@@ -938,6 +1037,7 @@ protectedRouter.post('/api/test-dashboard/items/:jobId/files', async (req, res) 
          height = EXCLUDED.height,
          metadata = EXCLUDED.metadata,
          updated_at = NOW()
+       WHERE NOT (COALESCE(test_dashboard_files.metadata, '{}'::jsonb) ? '${PHOTO_KEY}')
        RETURNING *`,
       [
         sourceOrderId,
@@ -951,13 +1051,16 @@ protectedRouter.post('/api/test-dashboard/items/:jobId/files', async (req, res) 
         nullableInt(req.body?.bytes),
         nullableInt(req.body?.width),
         nullableInt(req.body?.height),
-        req.body?.metadata && typeof req.body.metadata === 'object' ? req.body.metadata : {},
+        req.body?.metadata && typeof req.body.metadata === 'object'
+          ? Object.fromEntries(Object.entries(req.body.metadata).filter(([key]) => key !== PHOTO_KEY))
+          : {},
         req.hubUser?.id || null,
         req.hubUser ? fullName(req.hubUser) : null,
       ]
     );
 
     await fileClient.query('COMMIT');
+    if (!inserted.rows.length) return res.status(409).json({ error: 'An embroidery completion photo cannot be replaced through Files.' });
     res.status(201).json({ file: dbFileToApi(inserted.rows[0]) });
   } catch (err) {
     if(fileClient)await fileClient.query('ROLLBACK').catch(()=>{});
@@ -1064,11 +1167,15 @@ protectedRouter.delete('/api/test-dashboard/items/:jobId/files/:fileId', async (
 
     const deleted = await pool.query(
       `DELETE FROM test_dashboard_files
-       WHERE id = $1 AND source_order_id = $2
+       WHERE id = $1 AND source_order_id = $2 AND NOT (COALESCE(metadata, '{}'::jsonb) ? '${PHOTO_KEY}')
        RETURNING *`,
       [fileId, sourceOrderId]
     );
-    if (!deleted.rowCount) return res.status(404).json({ error: 'Tuesday Dashboard file not found' });
+    if (!deleted.rowCount) {
+      const retained = await pool.query('SELECT 1 FROM test_dashboard_files WHERE id=$1 AND source_order_id=$2', [fileId, sourceOrderId]);
+      if (retained.rowCount) return res.status(409).json({ error: 'The embroidery completion photo is retained with the order.' });
+      return res.status(404).json({ error: 'Tuesday Dashboard file not found' });
+    }
 
     destroyUnreferencedDatabaseFileAssets(deleted.rows, 'file cleanup');
     res.json({ ok: true, fileId });
@@ -1857,6 +1964,7 @@ async function updateDashboardSplitBranchStatus({
   column,
   branch,
   selectedOption,
+  checkOnly = false,
 }) {
   const client = await pool.connect();
   try {
@@ -1884,6 +1992,13 @@ async function updateDashboardSplitBranchStatus({
       return null;
     }
 
+    if (normalizeColumnTitle(selectedOption.label) === DASHBOARD_SPLIT_COMPLETED_STATUS &&
+        !dashboardSplitBranchCompleted(splitState, branch) &&
+        !await hasEmbroideryCompletionPhoto(client, currentJob.source_order_id,
+          embroideryCompletionScope({ splitBranch: branch }))) {
+      throw embroideryPhotoRequired();
+    }
+
     const transition = transitionDashboardSplitBranchStatus(
       splitState,
       branch,
@@ -1892,6 +2007,11 @@ async function updateDashboardSplitBranchStatus({
     if (!transition) {
       await client.query('ROLLBACK');
       return null;
+    }
+
+    if (checkOnly) {
+      await client.query('ROLLBACK');
+      return { ready: true };
     }
 
     let nextState;
