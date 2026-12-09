@@ -4,7 +4,7 @@ const { once } = require('node:events');
 const express = require('express');
 const { createRouter } = require('../src/routes/good-game-embroidery');
 
-test('only Production and Lubos can read the queue and download original DST bytes', async t => {
+test('only Production and Lubos can read the queue, download DST or PXF and preview runsheets', async t => {
   const token = 'a'.repeat(64);
   const id = '11111111-1111-1111-1111-111111111111';
   const bytes = Buffer.from([76, 65, 58, 0, 255, 26]);
@@ -23,11 +23,17 @@ test('only Production and Lubos can read the queue and download original DST byt
       assert.equal(url.origin, 'https://good-game.example');
       assert.equal(options.headers.Authorization, 'Bearer ' + token);
       assert.equal(options.redirect, 'error');
+      if (url.pathname.includes('/runsheets/')) {
+        const disposition = url.searchParams.get('download') === '1' ? 'attachment' : 'inline';
+        return new Response(bytes, { headers: { 'Content-Type': 'application/pdf',
+          'Content-Disposition': disposition + '; filename="sample.pdf"', 'Content-Length': String(bytes.length) } });
+      }
       if (url.pathname.endsWith('/download')) {
+        const extension = url.pathname.includes('/pxf/') ? 'pxf' : 'dst';
         assert.equal(url.searchParams.get('orderKey'), '42');
         return url.searchParams.get('lineId') === '13'
           ? new Response(bytes, { headers: { 'Content-Type': 'application/octet-stream',
-            'Content-Disposition': 'attachment; filename="sample.dst"', 'Content-Length': String(bytes.length) } })
+            'Content-Disposition': 'attachment; filename="sample.' + extension + '"', 'Content-Length': String(bytes.length) } })
           : new Response(null, { status: 404 });
       }
       return Response.json({ rows });
@@ -40,7 +46,9 @@ test('only Production and Lubos can read the queue and download original DST byt
   const download = queue + '/' + id + '/download?orderKey=42&lineId=13';
   const production = { 'test-account': 'production@ultimatepromotions.co.uk' };
   const lubos = { 'test-account': 'lubos@ultimatepromotions.co.uk' };
-  for (const url of [queue, download]) {
+  const source = queue + '/pxf/' + id + '/download?orderKey=42&lineId=13';
+  const runsheet = queue + '/runsheets/' + id + '?orderKey=42&lineId=13';
+  for (const url of [queue, download, source, runsheet, runsheet + '&download=1']) {
     assert.equal((await fetch(url)).status, 401);
     for (const headers of [
       { 'test-account': 'other@ultimatepromotions.co.uk' },
@@ -57,6 +65,15 @@ test('only Production and Lubos can read the queue and download original DST byt
     assert.equal(result.status, 200);
     assert.equal(result.headers.get('content-disposition'), 'attachment; filename="sample.dst"');
     assert.deepEqual(Buffer.from(await result.arrayBuffer()), bytes);
+    const pxf = await fetch(source, { headers });
+    assert.equal(pxf.headers.get('content-disposition'), 'attachment; filename="sample.pxf"');
+    for (const [url, disposition] of [[runsheet, 'inline'], [runsheet + '&download=1', 'attachment']]) {
+      const pdf = await fetch(url, { headers });
+      assert.equal(pdf.status, 200);
+      assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+      assert.equal(pdf.headers.get('content-disposition'), disposition + '; filename="sample.pdf"');
+      assert.deepEqual(Buffer.from(await pdf.arrayBuffer()), bytes);
+    }
   }
   assert.equal((await fetch(download.replace('lineId=13', 'lineId=99'), { headers: production })).status, 404);
   assert.equal((await fetch(queue, { headers: production, method: 'POST' })).status, 404);

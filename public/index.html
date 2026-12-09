@@ -24,8 +24,8 @@
   <script src="email-campaigns.js" defer></script>
   <link rel="stylesheet" href="customers.css">
   <script src="customers.js" defer></script>
-  <link rel="stylesheet" href="good-game-embroidery.css">
-  <script src="good-game-embroidery.js" defer></script>
+  <link rel="stylesheet" href="good-game-embroidery.css?v=20261209-runsheet">
+  <script src="good-game-embroidery.js?v=20261209-runsheet" defer></script>
   <link rel="stylesheet" href="site-analytics.css?v=d90361ba9269">
   <script src="site-analytics.js?v=2df64a8afd9a" defer></script>
   <link rel="stylesheet" href="insights.css">
@@ -125,6 +125,15 @@
           <p role="status" hidden></p>
           <div class="gg-embroidery-grid"></div>
         </div>
+        <dialog class="gg-runsheet-dialog" aria-labelledby="gg-runsheet-title">
+          <header class="gg-runsheet-header">
+            <h2 id="gg-runsheet-title">Runsheet</h2>
+            <select hidden aria-label="Choose runsheet"></select>
+            <a class="gg-embroidery-download" download>Download</a>
+            <button type="button" class="btn" autofocus>Close</button>
+          </header>
+          <iframe title="Runsheet PDF"></iframe>
+        </dialog>
       </section>
       <section id="tab-site-analytics" class="tab-content" aria-label="Site Analytics"><div class="proof-page">
         <header class="site-header"><h1>Site Analytics</h1><div class="site-controls"><select id="site-range" aria-label="Date range"><option value="1">Today</option><option value="7" selected>Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="custom">Custom dates</option></select><button class="proof-secondary-button" id="site-refresh">Refresh</button><div id="site-custom" hidden><label>From<input type="date" id="site-from"></label><label>To<input type="date" id="site-to"></label><button class="proof-secondary-button" id="site-apply">Apply</button></div></div></header>

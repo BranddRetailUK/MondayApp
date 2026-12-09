@@ -84,16 +84,19 @@ Security rules:
   `production@ultimatepromotions.co.uk` and `lubos@ultimatepromotions.co.uk`. The server uses the
   same account check for the tab capability on `/api/auth/me` and for both read endpoints.
 - The `/?tab=good-game-embroidery` view mirrors the Good Game Production Embroidery cards with
-  Ultimate Hub's blue accent. It loads on tab entry or Refresh and shows the order reference,
-  garment, outstanding quantity, variant, artwork previews, and active DSTs by placement.
+  Good Game's original colours. It loads on tab entry or Refresh and shows the order reference,
+  garment, outstanding quantity, variant and scaled artwork previews. Each card presents DST and
+  PXF downloads plus a full-screen Runsheet viewer with its own Download button. Desktop shows
+  all three actions in one row. Mobile places View Runsheet below the two download controls.
 - `GET /api/good-game-embroidery` loads the live Good Game queue from the Hub server.
-  `GET /api/good-game-embroidery/:id/download?orderKey=…&lineId=…` returns the active DST bytes
-  as a private attachment after Good Game rechecks the outstanding line. Both require the Hub
-  session and exact account permission. The Hub keeps no production job or DST copies.
+  GET on the same prefix with `/:id/download`, `/pxf/:id/download` or `/runsheets/:id` requires
+  `orderKey` and `lineId` and returns the listed file after Good Game rechecks the outstanding
+  line. Runsheets open inline and support `download=1`. All reads require the Hub session and
+  exact account permission. The Hub keeps no production job or file copies.
 - Railway config on the Hub service is `GOOD_GAME_EMBROIDERY_ORIGIN` (the Good Game root API HTTPS
   origin) and `ULTIMATE_HUB_EMBROIDERY_TOKEN` (a 32-byte hex service secret also configured on Good
-  Game). Only the Hub server sends the token. Good Game owns DST attachment, replacement, and order
-  state. The Hub has read-only access to the queue and downloads.
+  Game). Only the Hub server sends the token. Good Game owns file uploads, DST replacement, and
+  order state. The Hub has read-only access to the queue, previews and downloads.
 
 ### DTF Uploader
 
