@@ -4238,11 +4238,25 @@ body.modal-open{overflow:hidden}
   text-align:center;
 }
 #db-stock-ordering-table th:nth-child(9){width:122px;text-align:center}
+#db-stock-ordering-table:has(.db-stock-matching-notice) th:nth-child(9){width:290px}
 .db-stock-ralawise-cell{
   padding:1px 3px!important;
   text-align:center;
 }
+.db-stock-ralawise-actions{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+}
+.db-stock-matching-notice{
+  font-size:12px;
+}
+.db-stock-matching-notice > span{
+  white-space:nowrap;
+}
 .db-stock-ralawise-button{
+  flex:0 0 112px;
   width:112px;
   height:20px;
   padding:0 4px;
@@ -9202,6 +9216,13 @@ input.db-custom-line-input{
   .db-mobile-card-table > tbody > tr > td.db-design-delete-cell,
   .db-mobile-card-table > tbody > tr > td.db-design-drag-cell{
     display:grid;
+  }
+  #db-stock-ordering-table > tbody > .db-stock-ordering-row > .db-stock-ralawise-cell:has(.db-stock-matching-notice){
+    grid-template-columns:minmax(0, 1fr);
+    padding:6px 8px!important;
+  }
+  #db-stock-ordering-table > tbody > .db-stock-ordering-row > .db-stock-ralawise-cell:has(.db-stock-matching-notice)::before{
+    display:none;
   }
   #db-stock-ordering-table > tbody > .db-stock-ordering-row > td:nth-child(1)::before{
     content:"Select";

@@ -6387,14 +6387,16 @@
         <td>${escapeHtml(formatNumber(lineItems.length))}</td>
         <td>${escapeHtml(formatNumber(stockOrderingQuantity(job)))}</td>
         <td class="db-stock-ralawise-cell">
-          <button
-            class="db-stock-ralawise-button${basketInSync ? ' is-basketed' : ''}"
-            type="button"
-            data-db-stock-ralawise="${escapeAttr(sourceOrderId)}"
-            ${ralawiseDisabled ? 'disabled' : ''}
-            ${buttonTitle ? `title="${escapeAttr(buttonTitle)}"` : ''}
-          >${escapeHtml(buttonLabel)}</button>
-          ${matchingIssueReference ? `<div>Talk to Scott · ${escapeHtml(matchingIssueReference)}</div>` : ''}
+          <div class="db-stock-ralawise-actions">
+            ${matchingIssueReference ? `<span class="db-stock-matching-notice">Talk to Scott · <span>${escapeHtml(matchingIssueReference)}</span></span>` : ''}
+            <button
+              class="db-stock-ralawise-button${basketInSync ? ' is-basketed' : ''}"
+              type="button"
+              data-db-stock-ralawise="${escapeAttr(sourceOrderId)}"
+              ${ralawiseDisabled ? 'disabled' : ''}
+              ${buttonTitle ? `title="${escapeAttr(buttonTitle)}"` : ''}
+            >${escapeHtml(buttonLabel)}</button>
+          </div>
         </td>
       </tr>
     `;
