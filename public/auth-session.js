@@ -37,6 +37,7 @@
       tab.hidden = (dtfOnly && tab.dataset.tab !== 'dtf-uploader')
         || (tab.dataset.tab === 'digitising-studio' && (!isProductionProofUser(user) || tab.dataset.available !== 'true'))
         || (tab.dataset.tab === 'proof-generator' && !isProofGeneratorUser(user))
+        || (tab.dataset.tab === 'good-game-embroidery' && user?.canAccessGoodGameEmbroidery !== true)
         || (tab.dataset.tab === 'dtf-uploader' && !dtfOnly);
     });
   }

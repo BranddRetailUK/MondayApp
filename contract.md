@@ -78,6 +78,23 @@ Security rules:
 - `GET /health`: returns `{ ok: true }`.
 - `GET /api/status`: returns `{ ok: true, hubAuthenticated: boolean }`.
 
+### Good Game Embroidery
+
+- The Good Game storefront wordmark appears below Customers for the full-access Hub accounts
+  `production@ultimatepromotions.co.uk` and `lubos@ultimatepromotions.co.uk`. The server uses the
+  same account check for the tab capability on `/api/auth/me` and for both read endpoints.
+- The `/?tab=good-game-embroidery` view mirrors the Good Game Production Embroidery cards with
+  Ultimate Hub's blue accent. It loads on tab entry or Refresh and shows the order reference,
+  garment, outstanding quantity, variant, artwork previews, and active DSTs by placement.
+- `GET /api/good-game-embroidery` loads the live Good Game queue from the Hub server.
+  `GET /api/good-game-embroidery/:id/download?orderKey=…&lineId=…` returns the active DST bytes
+  as a private attachment after Good Game rechecks the outstanding line. Both require the Hub
+  session and exact account permission. The Hub keeps no production job or DST copies.
+- Railway config on the Hub service is `GOOD_GAME_EMBROIDERY_ORIGIN` (the Good Game root API HTTPS
+  origin) and `ULTIMATE_HUB_EMBROIDERY_TOKEN` (a 32-byte hex service secret also configured on Good
+  Game). Only the Hub server sends the token. Good Game owns DST attachment, replacement, and order
+  state. The Hub has read-only access to the queue and downloads.
+
 ### DTF Uploader
 
 - `POST /api/dtf/jobs`: creates a DTF job plus 1-40 expected PDF file rows for the logged-in user. Each file is limited to 250MB and quantity 1-99. The server calculates £14.00 net per sheet plus 20% VAT in integer pence and allocates a concurrency-safe `DTF-000001` style number.

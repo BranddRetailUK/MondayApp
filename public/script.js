@@ -23,7 +23,7 @@ const MOBILE_NAV_MEDIA = '(max-width: 720px), (max-width: 960px) and (max-height
 const PROOF_PDF_ZOOM_MIN = 0.5;
 const PROOF_PDF_ZOOM_MAX = 3;
 const PROOF_PDF_ZOOM_STEP = 0.25;
-const DASHBOARD_TAB_NAMES = ['database', 'test-dashboard', 'insights', 'holiday-board', 'dtf-uploader', 'proof-generator', 'file-viewer', 'digitising-studio', 'hamper-orders', 'email-campaigns', 'site-analytics', 'customers'];
+const DASHBOARD_TAB_NAMES = ['database', 'test-dashboard', 'insights', 'holiday-board', 'dtf-uploader', 'proof-generator', 'file-viewer', 'digitising-studio', 'hamper-orders', 'email-campaigns', 'site-analytics', 'customers', 'good-game-embroidery'];
 const BOARD_AUTO_REFRESH_MS = 3000;
 const BOARD_CONTEXT_TEST = 'test-dashboard';
 const PRIVATE_DASHBOARD_TOTAL_COLUMN = Object.freeze({ id: 'private_total', title: 'TOTAL', type: 'text' });
@@ -5739,7 +5739,9 @@ function activateDashboardTab(target) {
   const fallbackTab = dtfOnly ? 'dtf-uploader' : 'test-dashboard';
   const productionArtwork = isProductionArtworkUser(window.ultimateHubUser);
   const proofAllowed = !dtfOnly && (productionArtwork || ['charlie@ultimatepromotions.co.uk','melvyn@ultimatepromotions.co.uk'].includes(String(window.ultimateHubUser?.email || '').trim().toLowerCase()));
-  const allowedTarget = target === 'proof-generator' ? proofAllowed : target !== 'digitising-studio' || productionArtwork;
+  const allowedTarget = (target !== 'proof-generator' || proofAllowed)
+    && (target !== 'digitising-studio' || productionArtwork)
+    && (target !== 'good-game-embroidery' || window.ultimateHubUser.canAccessGoodGameEmbroidery === true);
   const requestedTab = !dtfOnly && allowedTarget && isValidDashboardTab(target)
     ? target
     : (target === 'dtf-uploader' ? target : fallbackTab);
@@ -5757,6 +5759,7 @@ function activateDashboardTab(target) {
   if (activeTab === 'hamper-orders') window.loadHamperOrders?.();
   if (activeTab === 'email-campaigns') window.loadEmailCampaigns?.();
   if (activeTab === 'customers') window.loadCustomerGroups?.();
+  if (activeTab === 'good-game-embroidery') window.loadGoodGameEmbroidery?.();
   if (activeTab === 'site-analytics') window.loadSiteAnalytics?.();
   if (activeTab === 'insights') window.loadInsights?.();
   if (activeTab === 'holiday-board') window.loadHolidayBoard?.();

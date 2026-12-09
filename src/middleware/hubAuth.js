@@ -36,7 +36,17 @@ function requireHubFullPageAccess(req, res, next) {
   return res.redirect('/?tab=dtf-uploader');
 }
 
+const goodGameEmbroideryEmails = new Set([
+  'production@ultimatepromotions.co.uk',
+  'lubos@ultimatepromotions.co.uk',
+]);
+
+function canAccessGoodGameEmbroidery(user) {
+  return hasFullHubAccess(user) && goodGameEmbroideryEmails.has(String(user.email || '').trim().toLowerCase());
+}
+
 module.exports = {
+  canAccessGoodGameEmbroidery,
   attachHubUser,
   hasFullHubAccess,
   requireHubApiAuth,

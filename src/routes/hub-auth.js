@@ -32,9 +32,12 @@ router.get('/signup', (req, res) => {
   return res.sendFile(path.join(publicDir, 'login.html'));
 });
 
+const { canAccessGoodGameEmbroidery } = require('../middleware/hubAuth');
+
 router.get('/api/auth/me', (req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json({ user: req.hubUser || null });
+  const user = req.hubUser;
+  res.json({ user: user ? { ...user, canAccessGoodGameEmbroidery: canAccessGoodGameEmbroidery(user) } : null });
 });
 
 router.post('/api/auth/signup', async (req, res) => {
