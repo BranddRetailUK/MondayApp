@@ -90,4 +90,4 @@ async function refreshOrderCatalogue(db) {
   await db.query('REFRESH MATERIALIZED VIEW database_pc_style_map');
   await db.query('REFRESH MATERIALIZED VIEW database_pc_order_offers');
 }
-module.exports = {ensureOrderCatalogue,refreshOrderCatalogue,colourKey,sizeKey};
+module.exports = {ensureOrderCatalogue,refreshOrderCatalogue,brandKey,colourKey,sizeKey};

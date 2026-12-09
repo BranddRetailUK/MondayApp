@@ -3,6 +3,7 @@
 require('dotenv').config();
 
 const { Client } = require('pg');
+const { stockOrderingLinesSelect } = require('../src/db/stockOrderingLines');
 const { buildJobBasketPlan } = require('../src/services/stockOrderingRalawise');
 const {
   TEST_DASHBOARD_COLUMN_IDS,
@@ -207,35 +208,22 @@ async function main() {
               AND product_line.is_internal IS NOT TRUE
               AND (
                 product_line.source_product_id IS NOT NULL
+                OR NULLIF(BTRIM(product_line.pencarrie_sku), '') IS NOT NULL
                 OR NULLIF(BTRIM(COALESCE(product_line.style_code, '')), '') IS NOT NULL
                 OR NULLIF(BTRIM(COALESCE(product_line.style_name, '')), '') IS NOT NULL
               )
           )
       )
-      SELECT fj.source_order_id,
-             fj.order_no,
-             li.source_order_item_id,
-             li.source_product_id,
-             li.line_description,
-             li.style_code,
-             li.style_name,
-             li.colour,
-             li.size,
-             li.quantity,
-             li.ralawise_catalog_variant_id,
-             p.ralawise_catalog_variant_id AS product_catalog_variant_id,
-             COALESCE(NULLIF(BTRIM(li.ralawise_sku), ''), v.sku_code) AS ralawise_sku,
-             COALESCE(NULLIF(BTRIM(li.catalogue_status), ''), v.sku_status) AS ralawise_catalog_status
-      FROM filtered_jobs fj
-      JOIN database_job_line_items li ON li.source_order_id = fj.source_order_id
-      LEFT JOIN database_products p ON p.source_product_id = li.source_product_id
-      LEFT JOIN database_ralawise_catalog_variants v
-        ON v.id = COALESCE(li.ralawise_catalog_variant_id, p.ralawise_catalog_variant_id)
-      WHERE li.is_non_deliverable IS NOT TRUE
-        AND li.is_internal IS NOT TRUE
+      SELECT fj.order_no, lines.*
+      FROM (
+        ${stockOrderingLinesSelect}
+      ) lines
+      JOIN filtered_jobs fj ON fj.source_order_id = lines.source_order_id
+      WHERE lines.is_non_deliverable IS NOT TRUE
+        AND lines.is_internal IS NOT TRUE
       ORDER BY fj.source_order_id,
-               COALESCE(li.line_sort_order, li.source_order_item_id),
-               li.source_order_item_id
+               COALESCE(lines.line_sort_order, lines.source_order_item_id),
+               lines.source_order_item_id
     `,
   };
 

@@ -3,6 +3,7 @@ const router = express.Router();
 const pool = require('../db/pool');
 const env = require('../config/env');
 const { ensureStockOrderingBasketTables } = require('../db/stockOrderingBasketSchema');
+const { selectStockOrderingLines } = require('../db/stockOrderingLines');
 const {
   RalawiseBasketError,
   createRalawiseBasketClient,
@@ -15,6 +16,7 @@ const {
   buildJobBasketPlan,
   matchBasketedJobToPlacedOrders,
   publicBasketError,
+  stockOrderingMatchingIssues,
 } = require('../services/stockOrderingRalawise');
 const {
   AWAITING_APPROVAL_LABEL,
@@ -148,23 +150,6 @@ function stockOrderingJobIsClosed(job) {
     ].includes(job?.group_id);
 }
 
-function ralawiseProductSkuSql(alias = 'p') {
-  return `COALESCE(
-    NULLIF(BTRIM(TO_JSONB(${alias}) ->> 'ralawise_sku'), ''),
-    NULLIF(BTRIM(TO_JSONB(${alias}) ->> 'supplier_sku'), ''),
-    NULLIF(BTRIM(TO_JSONB(${alias}) ->> 'catalog_sku'), '')
-  )`;
-}
-
-function ralawiseProductStatusSql(alias = 'p') {
-  return `COALESCE(
-    NULLIF(BTRIM(TO_JSONB(${alias}) ->> 'ralawise_catalog_status'), ''),
-    NULLIF(BTRIM(TO_JSONB(${alias}) ->> 'catalogue_status'), ''),
-    NULLIF(BTRIM(TO_JSONB(${alias}) ->> 'catalog_status'), ''),
-    NULLIF(BTRIM(TO_JSONB(${alias}) ->> 'supplier_status'), '')
-  )`;
-}
-
 async function selectDashboardJobsForStockOrdered(client, sourceOrderIds) {
   return client.query(
     `SELECT j.source_order_id,
@@ -237,32 +222,6 @@ async function applyStockOrderedStatus(client, rows) {
     ...job,
     dashboard_status_updated_at: dbJobMap.get(Number(job.source_order_id))?.dashboard_status_updated_at || null,
   }));
-}
-
-async function selectStockOrderingLinesForBasket(client, sourceOrderId) {
-  return client.query(
-    `SELECT li.*,
-            COALESCE(
-              NULLIF(BTRIM(li.ralawise_sku), ''),
-              v.sku_code,
-              ${ralawiseProductSkuSql('p')}
-            ) AS ralawise_sku,
-            COALESCE(
-              NULLIF(BTRIM(li.catalogue_status), ''),
-              v.sku_status,
-              ${ralawiseProductStatusSql('p')}
-            ) AS ralawise_catalog_status
-     FROM database_job_line_items li
-     LEFT JOIN database_products p ON p.source_product_id = li.source_product_id
-     LEFT JOIN database_ralawise_catalog_variants v
-       ON v.id = COALESCE(li.ralawise_catalog_variant_id, p.ralawise_catalog_variant_id)
-     WHERE li.source_order_id = $1
-       AND li.is_non_deliverable IS NOT TRUE
-       AND li.is_internal IS NOT TRUE
-     ORDER BY COALESCE(li.line_sort_order, li.source_order_item_id),
-              li.source_order_item_id`,
-    [sourceOrderId]
-  );
 }
 
 async function recordRalawiseBasketFailure(sourceOrderId, error) {
@@ -404,7 +363,7 @@ async function performRalawisePlacedOrderSync({ source = 'manual' } = {}) {
         // Line edits lock the same order row. Recheck the whole order inside
         // that lock before applying supplier costs or advancing the job.
         await client.query('SELECT source_order_id FROM database_jobs WHERE source_order_id=$1 FOR UPDATE', [job.source_order_id]);
-        const currentLines = await selectStockOrderingLinesForBasket(client, job.source_order_id);
+        const currentLines = await selectStockOrderingLines(client, [job.source_order_id]);
         const currentPlan = buildJobBasketPlan(job, currentLines.rows);
         if (!basketAuditMatchesPlan(auditLines, currentPlan)) {
           await client.query('ROLLBACK');
@@ -1529,6 +1488,7 @@ router.get('/api/database/stock-ordering', async (_req, res) => {
                 COUNT(*)::int AS stock_ordering_line_count,
                 COUNT(*) FILTER (
                   WHERE source_product_id IS NOT NULL
+                     OR NULLIF(BTRIM(pencarrie_sku), '') IS NOT NULL
                      OR NULLIF(TRIM(COALESCE(style_code, '')), '') IS NOT NULL
                      OR NULLIF(TRIM(COALESCE(style_name, '')), '') IS NOT NULL
                 )::int AS stock_line_count,
@@ -1554,31 +1514,7 @@ router.get('/api/database/stock-ordering', async (_req, res) => {
 
     const sourceOrderIds = jobs.rows.map((job) => job.source_order_id);
     const lines = sourceOrderIds.length
-      ? await pool.query(
-        `SELECT li.*,
-                COALESCE(
-                  NULLIF(BTRIM(li.ralawise_sku), ''),
-                  v.sku_code,
-                  ${ralawiseProductSkuSql('p')}
-                ) AS ralawise_sku,
-                COALESCE(
-                  NULLIF(BTRIM(li.catalogue_status), ''),
-                  v.sku_status,
-                  ${ralawiseProductStatusSql('p')}
-                ) AS ralawise_catalog_status,
-                v.style_id::int AS ralawise_catalog_style_id
-         FROM database_job_line_items li
-         LEFT JOIN database_products p ON p.source_product_id = li.source_product_id
-         LEFT JOIN database_ralawise_catalog_variants v
-           ON v.id = COALESCE(li.ralawise_catalog_variant_id, p.ralawise_catalog_variant_id)
-         WHERE li.source_order_id = ANY($1::int[])
-           AND li.is_non_deliverable IS NOT TRUE
-           AND li.is_internal IS NOT TRUE
-         ORDER BY li.source_order_id,
-                  COALESCE(li.line_sort_order, li.source_order_item_id),
-                  li.source_order_item_id`,
-        [sourceOrderIds]
-      )
+      ? await selectStockOrderingLines(pool, sourceOrderIds)
       : { rows: [] };
 
     const linesByJob = new Map();
@@ -1634,6 +1570,9 @@ router.get('/api/database/stock-ordering', async (_req, res) => {
             productLineCount: plan.product_line_count,
             totalQuantity: plan.total_quantity,
             unresolved: plan.unresolved,
+            matchingIssueReference: stockOrderingMatchingIssues(plan).length
+              ? `RW-${job.source_order_id}`
+              : null,
             basketUrl: job.ralawise_basket_url || null,
             stockWarnings: job.ralawise_stock_warnings || [],
             error: job.ralawise_basket_sync_error || job.ralawise_basket_error || null,
@@ -1644,6 +1583,32 @@ router.get('/api/database/stock-ordering', async (_req, res) => {
   } catch (err) {
     console.error('GET /api/database/stock-ordering', err);
     res.status(500).json({ error: 'Failed to fetch stock ordering jobs' });
+  }
+});
+
+router.get('/api/database/stock-ordering/matching-issues/:reference', async (req, res) => {
+  const sourceOrderId = Number(/^RW-([1-9][0-9]{0,9})$/i.exec(req.params.reference)?.[1]);
+  if (!sourceOrderId || sourceOrderId > 2147483647) {
+    return res.status(400).json({ error: 'Invalid stock matching reference.' });
+  }
+
+  try {
+    const { rows: [job] } = await pool.query(
+      'SELECT source_order_id, order_no FROM database_jobs WHERE source_order_id = $1',
+      [sourceOrderId]
+    );
+    if (!job) return res.status(404).json({ error: 'Stock ordering job not found.' });
+
+    const lines = await selectStockOrderingLines(pool, [sourceOrderId]);
+    const plan = buildJobBasketPlan(job, lines.rows);
+    return res.json({
+      reference: `RW-${sourceOrderId}`,
+      orderNo: job.order_no,
+      issues: stockOrderingMatchingIssues(plan),
+    });
+  } catch (error) {
+    console.error('Failed to look up stock matching issues', error);
+    return res.status(500).json({ error: 'Failed to look up stock matching issues.' });
   }
 });
 
@@ -1775,7 +1740,7 @@ router.post('/api/database/stock-ordering/:id/ralawise-basket/update', async (re
       });
     }
 
-    const currentLines = await selectStockOrderingLinesForBasket(preparationClient, sourceOrderId);
+    const currentLines = await selectStockOrderingLines(preparationClient, [sourceOrderId]);
     const auditLines = await preparationClient.query(
       `SELECT source_order_item_id, source_order_id, line_reference, ralawise_sku, quantity, status
        FROM database_ralawise_basket_lines
@@ -2062,7 +2027,7 @@ router.post('/api/database/stock-ordering/:id/ralawise-basket', async (req, res)
       });
     }
 
-    const lines = await selectStockOrderingLinesForBasket(preparationClient, sourceOrderId);
+    const lines = await selectStockOrderingLines(preparationClient, [sourceOrderId]);
     plan = buildJobBasketPlan(job, lines.rows);
     if (!plan.eligible) {
       throw new StockOrderingRalawiseError(

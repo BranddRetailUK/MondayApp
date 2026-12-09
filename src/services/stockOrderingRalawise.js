@@ -18,6 +18,7 @@ function positiveQuantity(value) {
 function isProductLine(line) {
   return Boolean(
     line?.source_product_id
+    || trimText(line?.pencarrie_sku)
     || trimText(line?.style_code)
     || trimText(line?.alt_style_code)
     || trimText(line?.style_name)
@@ -38,11 +39,9 @@ function allowsNonLiveRalawiseSku(line) {
 }
 
 function exactRalawiseSku(line) {
-  if (line?.pencarrie_sku) return '';
-  const sku = trimText(
-    line?.ralawise_sku
-    || line?.supplier_sku
-    || line?.catalog_sku
+  const sku = trimText(line?.pencarrie_sku
+    ? line.pencarrie_ralawise_sku
+    : line?.ralawise_sku || line?.supplier_sku || line?.catalog_sku
   ).toUpperCase();
   return /^[A-Z0-9._/-]{1,30}$/.test(sku) ? sku : '';
 }
@@ -62,19 +61,29 @@ function buildJobBasketPlan(job, lineItems, options = {}) {
     const quantity = positiveQuantity(line?.quantity);
     const status = normalizedCatalogStatus(line);
     const nonLiveOverride = allowsNonLiveRalawiseSku(line);
-    let reason = '';
-    if (line.pencarrie_sku) reason = 'PenCarrie item. Order this SKU with PenCarrie.';
-    else if (!sku) reason = 'Exact Ralawise colour/size SKU is missing';
-    else if ((status === 'discontinued' || status === 'inactive') && !nonLiveOverride) {
+    let code;
+    let reason;
+    if (!sku && line.pencarrie_sku) {
+      code = line.pencarrie_matching_issue || 'ralawise_variant_unavailable';
+      reason = 'No unique live Ralawise match for this PenCarrie colour and size.';
+    } else if (!sku) {
+      code = 'ralawise_sku_missing';
+      reason = 'Exact Ralawise colour/size SKU is missing';
+    } else if (!line.pencarrie_sku && (status === 'discontinued' || status === 'inactive') && !nonLiveOverride) {
+      code = 'ralawise_sku_inactive';
       reason = 'Ralawise SKU is not live';
+    } else if (!quantity) {
+      code = 'invalid_quantity';
+      reason = 'Quantity must be greater than zero';
     }
-    else if (!quantity) reason = 'Quantity must be greater than zero';
     if (reason) {
       unresolved.push({
         source_order_item_id: line?.source_order_item_id || null,
         style_code: trimText(line?.style_code || line?.alt_style_code),
         colour: trimText(line?.colour),
         size: trimText(line?.size),
+        pencarrie_sku: line.pencarrie_sku || null,
+        code,
         reason,
       });
       return;
@@ -106,6 +115,10 @@ function buildJobBasketPlan(job, lineItems, options = {}) {
     total_quantity: resolvedLines.reduce((sum, line) => sum + line.quantity, 0),
     eligible: (productLines.length > 0 || options.allowEmpty === true) && unresolved.length === 0,
   };
+}
+
+function stockOrderingMatchingIssues(plan) {
+  return plan.unresolved.filter(issue => issue.code && issue.code !== 'invalid_quantity');
 }
 
 function basketAuditMatchesPlan(auditLines, plan) {
@@ -253,6 +266,7 @@ module.exports = {
   basketAuditMatchesPlan,
   basketContainsPlan,
   buildJobBasketPlan,
+  stockOrderingMatchingIssues,
   exactRalawiseSku,
   isProductLine,
   matchBasketedJobToPlacedOrders,

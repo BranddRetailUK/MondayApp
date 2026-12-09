@@ -6331,7 +6331,8 @@
     const needsUpdate = ralawise.alreadyBasketed && ralawise.needsUpdate;
     const basketInSync = ralawise.alreadyBasketed && !needsUpdate;
     const unresolvedCount = Array.isArray(ralawise.unresolved) ? ralawise.unresolved.length : 0;
-    const supplierOrder = lineItems.some(item => item.pencarrie_sku);
+    const supplierOrder = lineItems.some(item => item.pencarrie_sku && !item.pencarrie_ralawise_sku);
+    const matchingIssueReference = ralawise.matchingIssueReference;
     const unresolvedLabel = supplierOrder ? 'Order by supplier' : 'Needs SKU';
     const buttonLabel = syncing
       ? ralawise.alreadyBasketed ? 'Updating...' : 'Adding...'
@@ -6348,7 +6349,7 @@
             : ralawise.status === 'failed'
               ? 'Retry Ralawise'
               : 'Add to Ralawise';
-    const buttonTitle = supplierOrder ? 'This job includes PenCarrie stock. Order its lines with the suppliers shown below.' : unresolvedCount
+    const buttonTitle = supplierOrder ? 'Some PenCarrie lines have no unique live Ralawise match. Check the suppliers shown on the order lines.' : unresolvedCount
       ? `${formatNumber(unresolvedCount)} product line${unresolvedCount === 1 ? '' : 's'} need an exact live Ralawise colour/size SKU`
       : ralawise.error || (needsUpdate
         ? 'The saved order items have changed since this job was added to Ralawise'
@@ -6393,6 +6394,7 @@
             ${ralawiseDisabled ? 'disabled' : ''}
             ${buttonTitle ? `title="${escapeAttr(buttonTitle)}"` : ''}
           >${escapeHtml(buttonLabel)}</button>
+          ${matchingIssueReference ? `<div>Talk to Scott · ${escapeHtml(matchingIssueReference)}</div>` : ''}
         </td>
       </tr>
     `;
@@ -6460,18 +6462,27 @@
     `;
   }
 
+  function stockOrderingSkuLabel(item) {
+    if (item.pencarrie_ralawise_sku) return `${item.pencarrie_sku} / ${item.pencarrie_ralawise_sku}`;
+    return item.pencarrie_sku || item.ralawise_sku || (isStockItem(item) ? 'Needs mapping' : '-');
+  }
+
+  function stockOrderingSupplierLabel(item) {
+    return item.pencarrie_ralawise_sku ? 'PenCarrie / Ralawise' : item.supplier_name || '';
+  }
+
   function renderStockOrderingLineColgroup(lineItems) {
     const headers = ['Type', 'Code', 'Supplier SKU', 'Description', 'Colour', 'Size', 'Qty', 'Supplier'];
     const minChars = [6, 6, 12, 12, 8, 6, 4, 8];
     const rows = (lineItems || []).map((item) => [
       isStockItem(item) ? 'Stock' : 'Non-stock',
       orderDocumentItemCode(item),
-      item.pencarrie_sku || item.ralawise_sku || (isStockItem(item) ? 'Needs mapping' : '-'),
+      stockOrderingSkuLabel(item),
       orderDocumentItemDescription(item),
       item.colour || '',
       item.size || '',
       formatNumber(orderAckQuantity(item)),
-      item.supplier_name || '',
+      stockOrderingSupplierLabel(item),
     ]);
     const widths = headers.map((header, columnIndex) => {
       const maxChars = rows.reduce(
@@ -6488,12 +6499,12 @@
       <tr>
         <td>${escapeHtml(isStockItem(item) ? 'Stock' : 'Non-stock')}</td>
         <td>${escapeHtml(orderDocumentItemCode(item))}</td>
-        <td>${escapeHtml(item.pencarrie_sku || item.ralawise_sku || (isStockItem(item) ? 'Needs mapping' : '-'))}</td>
+        <td>${escapeHtml(stockOrderingSkuLabel(item))}</td>
         <td>${escapeHtml(orderDocumentItemDescription(item))}</td>
         <td>${escapeHtml(item.colour || '')}</td>
         <td>${escapeHtml(item.size || '')}</td>
         <td>${escapeHtml(formatNumber(orderAckQuantity(item)))}</td>
-        <td>${escapeHtml(item.supplier_name || '')}</td>
+        <td>${escapeHtml(stockOrderingSupplierLabel(item))}</td>
       </tr>
     `;
   }
@@ -14097,7 +14108,7 @@
   function isStockItem(item) {
     return !truthy(item.is_non_deliverable)
       && !truthy(item.is_internal)
-      && Boolean(item.source_product_id || item.style_code || item.style_name);
+      && Boolean(item.source_product_id || item.pencarrie_sku || item.style_code || item.style_name);
   }
 
   function isNonStockItem(item) {
