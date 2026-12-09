@@ -825,7 +825,7 @@ No external work-management token, OAuth, board, column, or webhook environment 
 
 - The ARTWORK export-result tick/cross column (`artwork_result`) is also hidden for production@ultimatepromotions.co.uk on desktop and mobile. Other accounts retain it; export results and processing remain unchanged.
 
-- Dashboard priority-column visibility (2026-10-13): PRIORITY and its reserved grid width are hidden on desktop and mobile for the normalized account emails production@ultimatepromotions.co.uk, lubos@ultimatepromotions.co.uk and packing@ultimatepromotions.co.uk. Other accounts retain the column. Priority values and automation remain active; sorting uses the full board column definitions independently of display visibility.
+- The Tuesday Dashboard hides PRIORITY and its grid width for all users on desktop and mobile. Priority values and automation remain active. Sorting uses the full board column definitions.
 
 - Dashboard date sorting (2026-10-13): every group always sorts by earliest DATE first (overdue jobs first, then nearest upcoming dates, with undated jobs last), without PRIORITY precedence or manual column-sort overrides. Equal dates retain their incoming order. Linked production children stay directly beneath their parent in the same group, ordered by date within that family; children in other groups retain their own group. Applies to all accounts on desktop and mobile.
 

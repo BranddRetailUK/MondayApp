@@ -60,6 +60,7 @@ const HIDDEN_BOARD_COLUMN_TITLES = new Set([
   'CHECKEDIN',
   'JOB OWNER',
   'JOBOWNER',
+  'PRIORITY',
 ]);
 const HIDDEN_SUBITEM_COLUMN_TITLES = new Set(['CHECK IN', 'TEXT']);
 const MOBILE_PRINT_EMBROIDERY_HIDDEN_COLUMN_TITLES = new Set([
@@ -791,14 +792,8 @@ function getRenderableBoardColumns(columns) {
     !isHiddenBoardColumnTitle(column.title) &&
     !HIDDEN_BOARD_COLUMN_IDS.has(column.id) &&
     !HIDDEN_BOARD_COLUMN_TYPES.has(column.type) &&
-    !(isPriorityColumn(column) && isPriorityColumnHiddenForUser()) &&
     !(column.type === 'artwork_result' && isProductionArtworkUser())
   );
-}
-
-function isPriorityColumnHiddenForUser(user = window.ultimateHubUser) {
-  const email = String(user?.email || '').trim().toLowerCase();
-  return ['production', 'lubos', 'packing'].some(name => email === `${name}@ultimatepromotions.co.uk`);
 }
 
 function getRenderableSubitemColumns(columns) {
@@ -963,10 +958,6 @@ function getColumnWidth(column) {
 function getBoardSortPlan(columns) {
   const dateColumn = getDueDateColumn(columns);
   return dateColumn ? [{ column: dateColumn, direction: 'desc' }] : [];
-}
-
-function isPriorityColumn(column) {
-  return String(column?.title || '').trim().toUpperCase() === 'PRIORITY';
 }
 
 function isDateColumn(column) {

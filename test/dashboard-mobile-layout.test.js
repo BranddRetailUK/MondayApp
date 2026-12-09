@@ -80,6 +80,30 @@ test('dashboard grid starts with compact unlabelled job number and mobile retain
   assert.equal(result.proofUsesPreviewModal, true);
 });
 
+test('dashboard grids omit PRIORITY and its width for every account', () => {
+  const ui = loadDashboardFrontend();
+  const columns = [
+    { id: 'status', title: 'STATUS', type: 'status' },
+    { id: 'priority_mkn8p46c', title: 'PRIORITY', type: 'status' }
+  ];
+  for (const email of ['office@example.test', 'production@ultimatepromotions.co.uk',
+    'lubos@ultimatepromotions.co.uk', 'packing@ultimatepromotions.co.uk']) {
+    const packing = email === 'packing@ultimatepromotions.co.uk';
+    ui.window.ultimateHubUser = { email, access_scope: 'full', full_name: packing ? 'Ultimate Packing' : '' };
+    const desktop = ui.buildDashboardGridSpec(ui.getRenderableBoardColumns(columns), {
+      nameWidth: 560,
+      mobileNameWidth: 240
+    });
+    const mobile = ui.buildMobileGridSpecForGroup(desktop, 'PRINT');
+
+    assert.deepEqual(Array.from(desktop.columns, column => column.title),
+      packing ? ['LABEL', '', 'JOB TITLE', 'STATUS'] : ['', 'JOB TITLE', 'STATUS']);
+    assert.deepEqual(Array.from(mobile.columns, column => column.title), ['', 'JOB TITLE', 'STATUS']);
+    assert.equal(desktop.template, packing ? '82px 64px 560px 160px' : '64px 560px 160px');
+    assert.equal(mobile.template, '72px 240px 160px');
+  }
+});
+
 test('mobile dashboard shows every group and keeps file-strip scrolling in place', () => {
   const script = fs.readFileSync(path.join(__dirname, '..', 'public', 'script.js'), 'utf8');
   const styles = fs.readFileSync(path.join(__dirname, '..', 'public', 'styles.css'), 'utf8');
