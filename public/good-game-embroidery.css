@@ -5,7 +5,7 @@
   font-display: swap;
 }
 
-.nav-tabs li[data-tab="good-game-embroidery"] { padding: 0; }
+.nav-tabs li[data-tab="good-game-embroidery"] { order: 7; padding: 0; }
 .gg-embroidery-tab {
   width: 100%; padding: 8px 12px; border: 0; border-radius: 6px; background: transparent;
   color: #f4f1e9; cursor: pointer; text-align: left;

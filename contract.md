@@ -80,7 +80,7 @@ Security rules:
 
 ### Good Game Embroidery
 
-- The Good Game storefront wordmark appears below Customers for the full-access Hub accounts
+- The Good Game storefront wordmark is the final sidebar tab, immediately below Customers, for the full-access Hub accounts
   `production@ultimatepromotions.co.uk` and `lubos@ultimatepromotions.co.uk`. The server uses the
   same account check for the tab capability on `/api/auth/me` and for both read endpoints.
 - The `/?tab=good-game-embroidery` view mirrors the Good Game Production Embroidery cards with
