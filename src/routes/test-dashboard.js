@@ -377,9 +377,12 @@ protectedRouter.put('/api/test-dashboard/items/:jobId/status-column', async (req
       });
     }
 
+    const statusLabel = normalizeColumnTitle(requestedLabel);
     const completing = columnTitle === 'STATUS' && !clearRequested &&
-      ['COMPLETED', 'INVOICED'].includes(normalizeColumnTitle(requestedLabel));
+      ['COMPLETED', 'INVOICED'].includes(statusLabel);
     const checkOnly = req.body?.checkOnly === true;
+    const skipEmbroideryPhoto = completing && statusLabel === 'COMPLETED' &&
+      !checkOnly && req.body?.skipEmbroideryPhoto === true;
     if (checkOnly && !completing) return res.status(400).json({ error: 'This check only applies to completion' });
     let hasLinkedJobs = false;
     if (!privateJob && !splitItem && completing) {
@@ -458,7 +461,7 @@ protectedRouter.put('/api/test-dashboard/items/:jobId/status-column', async (req
       }
     }
 
-    if (completing && !splitItem) {
+    if (completing && !splitItem && !skipEmbroideryPhoto) {
       const link = privateJob ? await productionLink(pool, jobId) : null;
       const previous = getColumnText(columnValues[TEST_DASHBOARD_COLUMN_IDS.STATUS]) || job.dashboard_status;
       const scope = privateJob
@@ -482,6 +485,7 @@ protectedRouter.put('/api/test-dashboard/items/:jobId/status-column', async (req
         branch: splitItem.branch,
         selectedOption,
         checkOnly,
+        skipEmbroideryPhoto,
       });
       if (!result) {
         return res.status(409).json({ error: 'This split job is no longer active' });
@@ -1965,6 +1969,7 @@ async function updateDashboardSplitBranchStatus({
   branch,
   selectedOption,
   checkOnly = false,
+  skipEmbroideryPhoto = false,
 }) {
   const client = await pool.connect();
   try {
@@ -1992,7 +1997,8 @@ async function updateDashboardSplitBranchStatus({
       return null;
     }
 
-    if (normalizeColumnTitle(selectedOption.label) === DASHBOARD_SPLIT_COMPLETED_STATUS &&
+    if (!skipEmbroideryPhoto &&
+        normalizeColumnTitle(selectedOption.label) === DASHBOARD_SPLIT_COMPLETED_STATUS &&
         !dashboardSplitBranchCompleted(splitState, branch) &&
         !await hasEmbroideryCompletionPhoto(client, currentJob.source_order_id,
           embroideryCompletionScope({ splitBranch: branch }))) {

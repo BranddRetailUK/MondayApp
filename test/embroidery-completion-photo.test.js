@@ -18,7 +18,7 @@ test('embroidery scope follows the order, individual branch, or linked child', (
   assert.equal(embroideryCompletionScope({ state: { column_values: { [C.TYPE]: { text: 'PRINT' } } }, linkedJobId: 'private_2' }), null);
 });
 
-test('actual status and photo endpoints require a saved swatch for embroidery only', async () => {
+test('embroidery completion requires a saved swatch or an explicit skip', async () => {
   const db = new PGlite();
   const dbPath = require.resolve('../src/db/pool');
   const cloudPath = require.resolve('../src/services/cloudinaryDashboard');
@@ -47,7 +47,8 @@ test('actual status and photo endpoints require a saved swatch for embroidery on
         dashboard_priority text, dashboard_type text, proof_approved bool, proof_approved_at timestamp, order_type_abbr text,
         is_complete bool, complete_date timestamp, updated_at_source timestamp, imported_at timestamp, dashboard_status_updated_at timestamp);
       INSERT INTO database_jobs(source_order_id,order_no,order_type_abbr,dashboard_status,proof_approved)
-        VALUES(1,51341,'E','READY TO PRINT',true),(2,51342,'PE','READY TO PRINT',true),(3,51343,'P','READY TO PRINT',true);
+        VALUES(1,51341,'E','READY TO PRINT',true),(2,51342,'PE','READY TO PRINT',true),(3,51343,'P','READY TO PRINT',true),
+          (4,51344,'E','READY TO PRINT',true),(5,51345,'PE','READY TO PRINT',true),(6,51346,'E','READY TO PRINT',true);
       CREATE TABLE test_dashboard_files(id serial PRIMARY KEY, source_order_id int, column_id text, column_title text,
         public_id text, secure_url text, resource_type text, format text, original_filename text, bytes int, width int, height int,
         metadata jsonb, created_by_user_id int, created_by_name text, updated_at timestamp, UNIQUE(source_order_id,public_id));
@@ -56,18 +57,23 @@ test('actual status and photo endpoints require a saved swatch for embroidery on
       CREATE TABLE test_dashboard_job_state(source_order_id int PRIMARY KEY, group_id text, item_name text, column_values jsonb, archived bool, updated_at timestamp);
       CREATE TABLE test_dashboard_columns(id text, title text, type text, settings_str text, is_subitem bool, position int);
     `);
-    await db.query('INSERT INTO test_dashboard_job_state(source_order_id,column_values) VALUES(2,$1)', [{ __split_job: defaultDashboardSplitState() }]);
+    await db.query('INSERT INTO test_dashboard_job_state(source_order_id,column_values) VALUES(2,$1),(5,$1)', [{ __split_job: defaultDashboardSplitState() }]);
+    const linkedEmbroidery = 'private_12345678-1234-1234-1234-123456789012';
+    await db.query('INSERT INTO test_dashboard_private_jobs(id,column_values) VALUES($1,$2)', [
+      linkedEmbroidery, { [C.TYPE]: { text: 'EMB' }, [C.STATUS]: { text: 'READY TO PRINT' } },
+    ]);
+    await db.query('INSERT INTO dashboard_production_jobs(dashboard_job_id,source_order_id) VALUES($1,6)', [linkedEmbroidery]);
     const request = (id, path, method, data) => fetch(`http://127.0.0.1:${server.address().port}/api/test-dashboard/items/${id}/${path}`, {
       method, ...(data instanceof FormData ? { body:data } : { headers: { 'Content-Type':'application/json' }, body:data && JSON.stringify(data) }),
     });
-    const complete = (id, checkOnly = false) => request(id, 'status-column', 'PUT', { columnId: C.STATUS, label: 'COMPLETED', checkOnly });
-    const failsWithoutPhoto = async id => {
-      const r = await complete(id);
+    const complete = (id, options = {}) => request(id, 'status-column', 'PUT', { columnId: C.STATUS, label: 'COMPLETED', ...options });
+    const failsWithoutPhoto = async (id, options) => {
+      const r = await complete(id, options);
       assert.equal(r.status, 409);
       assert.equal((await r.json()).code, 'embroidery_photo_required');
     };
     await failsWithoutPhoto(1);
-    const printCheck = await complete(3, true);
+    const printCheck = await complete(3, { checkOnly: true });
     assert.equal(printCheck.status, 200);
     assert.deepEqual(await printCheck.json(), { ready: true });
     assert.equal((await db.query('SELECT dashboard_status FROM database_jobs WHERE source_order_id=3')).rows[0].dashboard_status, 'READY TO PRINT');
@@ -104,6 +110,25 @@ test('actual status and photo endpoints require a saved swatch for embroidery on
     assert.equal((await request(2,`files/${file.id}`,'DELETE')).status,409);
     assert.equal((await upload(1)).status, 201);
     assert.equal((await complete(1)).status, 200);
+
+    const skipPhoto = { skipEmbroideryPhoto: true };
+    await failsWithoutPhoto(4, { skipEmbroideryPhoto: 'true' });
+    await failsWithoutPhoto(4, { ...skipPhoto, checkOnly: true });
+    await failsWithoutPhoto(4, { ...skipPhoto, label: 'INVOICED' });
+    assert.equal((await complete(4, skipPhoto)).status, 200);
+    assert.equal((await complete(5, skipPhoto)).status, 409);
+    assert.equal((await complete('5__split_print')).status, 200);
+    await failsWithoutPhoto('5__split_embroidery');
+    assert.equal((await complete('5__split_embroidery', skipPhoto)).status, 200);
+    assert.equal((await complete(6, skipPhoto)).status, 409);
+    await failsWithoutPhoto(linkedEmbroidery);
+    assert.equal((await complete(linkedEmbroidery, skipPhoto)).status, 200);
+    const bypassedOrders = await db.query('SELECT dashboard_status FROM database_jobs WHERE source_order_id IN (4,5) ORDER BY source_order_id');
+    assert.deepEqual(bypassedOrders.rows.map(row => row.dashboard_status), ['COMPLETED', 'COMPLETED']);
+    const linkedRow = await db.query('SELECT column_values FROM test_dashboard_private_jobs WHERE id=$1', [linkedEmbroidery]);
+    assert.equal(linkedRow.rows[0].column_values[C.STATUS].text, 'COMPLETED');
+    assert.deepEqual((await db.query('SELECT id FROM test_dashboard_files WHERE source_order_id IN (4,5,6)')).rows, []);
+    assert.equal(uploaded, 2);
   } finally {
     server.close();
     await db.close();

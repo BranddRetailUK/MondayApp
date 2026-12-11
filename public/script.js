@@ -3093,7 +3093,7 @@ async function selectStatusOption(option) {
     rerenderBoardContext(context);
   }
 
-  const saveStatus = (checkOnly = false) => fetch(getStatusColumnEndpoint(state.itemId), {
+  const saveStatus = ({ checkOnly = false, skipEmbroideryPhoto = false } = {}) => fetch(getStatusColumnEndpoint(state.itemId), {
     method: 'PUT',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -3102,6 +3102,7 @@ async function selectStatusOption(option) {
       label: option.clear ? '' : option.label,
       clear: option.clear === true,
       ...(checkOnly ? { checkOnly: true } : {}),
+      ...(skipEmbroideryPhoto ? { skipEmbroideryPhoto: true } : {}),
     })
   });
   const needsPhoto = async response => response.status === 409 &&
@@ -3109,7 +3110,7 @@ async function selectStatusOption(option) {
   try {
     let photoRequired = false;
     if (completing) {
-      const check = await saveStatus(true);
+      const check = await saveStatus({ checkOnly: true });
       photoRequired = await needsPhoto(check);
       if (!check.ok && !photoRequired) throw new Error(await readApiError(check));
       if (!photoRequired && confirmCompletion && !await confirmTestDashboardCompletedStatus(state)) return;
@@ -3120,7 +3121,9 @@ async function selectStatusOption(option) {
       photoRequired = await needsPhoto(response);
       if (!response.ok && !photoRequired) throw new Error(await readApiError(response));
     }
-    if (photoRequired && !await captureTestDashboardEmbroideryPhoto(state, saveStatus)) return;
+    if (photoRequired && !await captureTestDashboardEmbroideryPhoto(
+      state, saveStatus, normalizeColumnTitle(option.label) === 'COMPLETED'
+    )) return;
     await loadBoardForContext(context, { forceRefresh: true });
   } catch (err) {
     console.warn('Status update failed', err);
@@ -3145,20 +3148,21 @@ async function selectStatusOption(option) {
   }
 }
 
-function captureTestDashboardEmbroideryPhoto(state, saveStatus) {
+function captureTestDashboardEmbroideryPhoto(state, saveStatus, canSkipPhoto) {
   const dialog = document.createElement('dialog');
   dialog.className = 'embroidery-completion-photo';
   dialog.setAttribute('aria-labelledby', 'embroidery-completion-photo-title');
   dialog.innerHTML = `
     <h2 id="embroidery-completion-photo-title">Photograph the finished embroidery</h2>
     <p data-photo-job></p>
-    <p>Take a clear photo of the finished garment. It will be saved in the order’s Files before the job is completed.</p>
+    <p>Take a clear photo of the finished garment to save it in the order’s Files.</p>
     <input type="file" accept="image/*" capture="environment" id="embroidery-completion-photo-input" class="embroidery-photo-input">
     <label for="embroidery-completion-photo-input" class="embroidery-photo-picker">Take photo</label>
     <img data-photo-preview alt="Selected finished garment photo" hidden>
     <p data-photo-message role="status" aria-live="polite"></p>
     <div class="test-dashboard-complete-confirm-actions">
       <button class="test-dashboard-complete-confirm-button cancel" type="button" data-photo-cancel>Cancel</button>
+      <button class="test-dashboard-complete-confirm-button cancel" type="button" data-photo-skip hidden>Complete without photo</button>
       <button class="test-dashboard-complete-confirm-button confirm" type="button" data-photo-save disabled>Save photo and complete</button>
     </div>`;
   dialog.querySelector('[data-photo-job]').textContent = state.itemName || state.itemId;
@@ -3168,7 +3172,9 @@ function captureTestDashboardEmbroideryPhoto(state, saveStatus) {
   const preview = dialog.querySelector('[data-photo-preview]');
   const status = dialog.querySelector('[data-photo-message]');
   const cancel = dialog.querySelector('[data-photo-cancel]');
+  const skip = dialog.querySelector('[data-photo-skip]');
   const save = dialog.querySelector('[data-photo-save]');
+  skip.hidden = !canSkipPhoto;
   const returnFocus = document.activeElement;
   let photo, objectUrl, busy = false, saved = false;
   const releasePreview = () => {
@@ -3195,12 +3201,12 @@ function captureTestDashboardEmbroideryPhoto(state, saveStatus) {
   preview.addEventListener('error', () => { preview.hidden = true; });
   cancel.addEventListener('click', () => dialog.close('cancel'));
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });
-  save.addEventListener('click', async () => {
-    if (busy || (!photo && !saved)) return;
+  const complete = async (skipEmbroideryPhoto) => {
+    if (busy || (!skipEmbroideryPhoto && !photo && !saved)) return;
     busy = true;
-    input.disabled = cancel.disabled = save.disabled = true;
+    input.disabled = cancel.disabled = skip.disabled = save.disabled = true;
     try {
-      if (!saved) {
+      if (!skipEmbroideryPhoto && !saved) {
         status.textContent = 'Saving photo…';
         const body = new FormData();
         body.append('photo', photo);
@@ -3210,20 +3216,24 @@ function captureTestDashboardEmbroideryPhoto(state, saveStatus) {
         if (!result.ok) throw new Error(await readApiError(result));
         saved = true;
         picker.hidden = true;
+        skip.hidden = true;
       }
-      status.textContent = 'Photo saved. Completing job…';
-      const result = await saveStatus();
+      status.textContent = saved ? 'Photo saved. Completing job…' : 'Completing job…';
+      const result = await saveStatus({ skipEmbroideryPhoto });
       if (!result.ok) throw new Error(await readApiError(result));
       dialog.close('completed');
     } catch (error) {
-      save.textContent = saved ? 'Retry completion' : 'Retry photo upload';
+      if (!skipEmbroideryPhoto) save.textContent = saved ? 'Retry completion' : 'Retry photo upload';
       const detail = error.message === 'Failed to fetch' ? 'Check your connection and try again.' : error.message;
       status.textContent = saved ? `Photo saved. Completion wasn’t confirmed. ${detail}` : detail;
     } finally {
-      busy = cancel.disabled = save.disabled = false;
+      busy = cancel.disabled = skip.disabled = false;
+      save.disabled = !photo && !saved;
       input.disabled = saved;
     }
-  });
+  };
+  skip.addEventListener('click', () => complete(true));
+  save.addEventListener('click', () => complete(false));
   return new Promise(resolve => {
     dialog.addEventListener('close', () => {
       releasePreview();
