@@ -153,6 +153,11 @@ test('new proofs use the next database or filesystem number even after deletion 
   await service.report(first.id,first.claimToken,{status:'allocated',...a});
   await fs.rm(path.join(root,'29100-29199',a.folderName),{recursive:true});
   const next=await create();
+  const typo=path.join(root,'29100-29199','99118 Mistyped');
+  await fs.mkdir(typo);
+  await assert.rejects(()=>allocate(next),/proposed 99119 after 29117/);
+  assert.equal((await service.get(next.id)).designNumber,null);
+  await fs.rmdir(typo);
   // Reproduce the old worker's failed local reservation of the deleted number.
   const legacy=await allocateDesign(root,state,next);assert.equal(legacy.designNumber,'29117');
   const b=await allocate(next);assert.equal((await service.report(next.id,next.claimToken,{status:'allocated',...legacy})).accepted,false);assert.equal(b.designNumber,'29118');assert.equal(b.folderName,'29118 Same Customer');

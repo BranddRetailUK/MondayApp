@@ -120,6 +120,11 @@ function createService(pool){
       if(!row){await db.query('COMMIT');return {accepted:false};}
       if(row.design_number){await db.query('COMMIT');return {accepted:true,designNumber:String(row.design_number)};}
       const highest=(await db.query('SELECT COALESCE(MAX(design_number),0) AS highest FROM proof_design_jobs')).rows[0].highest;
+      // Manual folders can advance the sequence. Stop before skipping a whole
+      // hundred-number range, since a mistyped folder can dominate every scan.
+      if(Number(highest)>0 && Number(proposed)>Number(highest)+100){
+        throw new Error(`Design folder scan proposed ${proposed} after ${highest}. Check DESIGN FILES for a misnumbered folder before retrying.`);
+      }
       const number=String(Math.max(Number(proposed),Number(highest)+1));
       if(!/^\d{5,10}$/.test(number))throw new Error('Design number range exhausted.');
       await db.query("UPDATE proof_design_jobs SET design_number=$3,message='Design number reserved; creating folder',updated_at=NOW() WHERE id=$1 AND claim_token=$2",[id,token,number]);
