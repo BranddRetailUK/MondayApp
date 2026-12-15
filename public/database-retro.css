@@ -723,7 +723,9 @@ body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warni
   #tab-database .db-details-layout {
     display: grid;
     grid-template-columns: minmax(464px, 1fr) minmax(0, 1fr);
-    grid-template-rows: 72px auto;
+    height: auto;
+    grid-template-rows: max-content auto auto;
+    align-content: start;
     gap: 14px;
     align-items: start;
   }
@@ -731,27 +733,100 @@ body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warni
   #tab-database .db-details-layout > .db-detail-box {
     position: static;
     width: auto;
+    height: auto;
     min-width: 0;
+    padding-block: 16px;
   }
 
   #tab-database .db-customer-box {
     grid-row: 1 / 3;
   }
 
-  #tab-database .db-customer-box .db-form-row {
-    grid-template-columns: 110px minmax(0, 1fr);
-  }
-
   #tab-database .db-order-label-large {
     flex-basis: 114px;
   }
 
-  #tab-database .db-doc-button {
-    flex-basis: 60px;
+  #tab-database .db-order-view {
+    --order-panel-height: max(560px, 100dvh - 330px);
   }
+  #tab-database .db-order-header { height: 132px; }
+  #tab-database .db-order-line { align-items: center; margin-bottom: 14px; }
+  #tab-database .db-order-header :is(.db-title-input, .db-order-number-input) {
+    height: 44px;
+    padding-inline: 8px;
+  }
+  #tab-database .db-document-buttons { flex: 1; gap: 4px; }
+  #tab-database .db-doc-button {
+    flex: 1 1 0;
+    max-width: 100px;
+    height: 54px;
+    font-size: clamp(12px, 1.1cqw, 14px);
+    line-height: 1.25;
+  }
+  #tab-database .db-pre-completion-invoice-button { flex-grow: 1.3; max-width: 130px; }
+  #tab-database .db-order-stats-drawer { top: 10px; height: 112px; }
+  #tab-database :is(.db-order-header-stats, .db-order-stats-toggle) { height: 100%; }
+  #tab-database .db-order-header-stats .db-customer-overview-card span {
+    height: 22px;
+    padding: 4px;
+    font-size: 11px;
+  }
+  #tab-database .db-order-header-stats .db-customer-overview-card strong { font-size: 13px; }
+  #tab-database .db-order-tabs { height: 42px; }
+  #tab-database .db-order-panel.active { min-height: var(--order-panel-height); }
+  #tab-database .db-details-layout .db-form-row {
+    font-size: 14px;
+    margin: 0;
+    grid-template-columns: 122px minmax(0, 1fr);
+  }
+  #tab-database .db-details-layout .db-form-row + .db-form-row { margin-top: 11px; }
+  #tab-database .db-details-layout :is(.db-legacy-input, select, .db-customer-open-button, textarea) {
+    height: 32px;
+    font-size: 14px;
+    padding-inline: 6px;
+  }
+  #tab-database .db-details-layout .db-code-input { flex: 0 0 82px; }
+  #tab-database .db-details-layout .db-invoice-required-select { flex-basis: 80px; }
+  #tab-database .db-details-layout .db-invoice-date-field { flex: 0 1 110px; }
+  #tab-database .db-details-layout .db-comments-row textarea { height: 154px; padding-block: 6px; }
+  #tab-database .db-order-approved-mark { position: static; grid-area: 3 / 1; }
+  #tab-database .db-order-delete-actions { position: static; grid-area: 3 / 2; align-self: end; }
+  #tab-database .db-order-delete-button { height: 38px; font-size: 14px; }
 
-  #tab-database .db-pre-completion-invoice-button {
-    flex-basis: 76px;
+  #tab-database :is(.db-items-layout, .db-design-layout) {
+    height: var(--order-panel-height);
+    display: grid;
+    grid-template-rows: minmax(0, 44fr) minmax(0, 56fr);
+    padding: 18px;
+    gap: 16px;
+  }
+  #tab-database .db-design-layout { grid-template-rows: minmax(0, 1fr) auto; }
+  #tab-database :is(.db-items-stock-frame, .db-items-lower-grid, .db-design-table-frame, .db-screens-row) {
+    height: auto;
+    min-height: 0;
+    margin: 0;
+  }
+  #tab-database .db-items-lower-grid { grid-template-columns: minmax(450px, 41%) 18px minmax(0, 1fr); }
+  #tab-database .db-nonstock-table col.db-nonstock-cost-col { width: max(62px, var(--db-nonstock-cost-width, 68px)); }
+  #tab-database .db-nonstock-table col.db-nonstock-price-col { width: max(62px, var(--db-nonstock-price-width, 68px)); }
+  #tab-database .db-nonstock-table col.db-nonstock-qty-col { width: max(52px, var(--db-nonstock-qty-width, 52px)); }
+  #tab-database .db-nonstock-table col.db-nonstock-vat-col { width: max(58px, var(--db-nonstock-vat-width, 66px)); }
+  #tab-database .db-items-left-stack { min-height: 0; gap: 14px; }
+  #tab-database .db-items-layout :is(.db-line-item-input, .db-line-input, .db-line-select,
+    .db-custom-line-input, .db-add-line-button, .db-line-save-button) {
+    height: 26px;
+    font-size: 14px;
+  }
+  #tab-database .db-design-layout :is(.db-design-edit, .db-screens-row input) {
+    height: 36px;
+    font-size: 14px;
+    padding-block: 8px;
+  }
+  #tab-database .db-proof-upload-row { min-height: 60px; }
+  #tab-database .db-proof-upload-row .db-toolbar-button { height: 38px; font-size: 14px; }
+  #tab-database .db-order-proof-grid {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 16px;
   }
 
   #tab-database .db-order-header:has(.has-no-invoice-close) {
@@ -773,8 +848,21 @@ body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warni
 
   #db-order-proof-panel.active,
   #db-order-files-panel.active {
-    height: max(524px, calc(100dvh - 245px));
+    height: var(--order-panel-height);
   }
+}
+
+#tab-database [data-db-open-order-customer] {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 /* Keep native selection and keyboard behaviour, with one inset chevron. */
@@ -811,6 +899,10 @@ body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warni
     mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
   }
   #db-stock-ordering-table [data-db-stock-customer-open] { max-width: 100%; }
+  #tab-database :is([data-db-open-order-customer], [data-db-stock-customer-open]) .db-cell-text {
+    margin-right: 0;
+    padding-right: 14px;
+  }
   #db-stock-ordering-table th:nth-child(4) { width: clamp(220px, 24cqw, 310px); }
   #tab-database .db-dtf-table-frame table { min-width: 1050px; }
   #tab-database .db-dtf-table-frame th:nth-child(3) { width: 20%; }

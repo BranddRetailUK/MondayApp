@@ -1241,6 +1241,12 @@
   }
 
   async function handleOutstandingRowClick(event) {
+    const customer = event.target.closest('[data-db-open-order-customer]');
+    if (customer) {
+      await flushOrderAutosaves();
+      return openCustomer(customer.dataset.dbOpenOrderCustomer, 'orders');
+    }
+
     const invoiceButton = event.target.closest('[data-db-invoice-job]');
     if (invoiceButton) {
       await openInvoiceFromOrderList(invoiceButton.dataset.dbInvoiceJob);
@@ -1255,7 +1261,7 @@
 
   async function handleOutstandingRowKeydown(event) {
     if (event.key !== 'Enter') return;
-    if (event.target.closest('[data-db-invoice-job]')) return;
+    if (event.target.closest('[data-db-invoice-job], [data-db-open-order-customer]')) return;
     const row = event.target.closest('tr[data-job-id]');
     if (!row) return;
     await flushOrderAutosaves();
@@ -6325,7 +6331,9 @@
     const basketInSync = ralawise.alreadyBasketed && !needsUpdate;
     const unresolvedCount = Array.isArray(ralawise.unresolved) ? ralawise.unresolved.length : 0;
     const supplierOrder = lineItems.some(item => item.pencarrie_sku && !item.pencarrie_ralawise_sku);
-    const matchingIssueReference = ralawise.matchingIssueReference;
+    // Dismiss only these two notices. SKU checks and basket eligibility still apply.
+    const matchingIssueReference = ['50333', '51151'].includes(String(job.order_no))
+      ? null : ralawise.matchingIssueReference;
     const unresolvedLabel = supplierOrder ? 'Order by supplier' : 'Needs SKU';
     const buttonLabel = syncing
       ? ralawise.alreadyBasketed ? 'Updating...' : 'Adding...'
@@ -7475,6 +7483,10 @@
   }
 
   function renderOutstandingRow(job) {
+    const customerKey = state.orderMode === 'open' && job.customer_name
+      ? customerKeyForRecord({ customer_key: job.customer_key, customer_id: job.customer_id, business_name: job.customer_name })
+      : '';
+    const customerName = listCellText(job.customer_name);
     const selected = state.selectedJob && Number(state.selectedJob.source_order_id) === Number(job.source_order_id);
     const statusLabel = outstandingDashboardStatusLabel(job);
     const statusCompleted = state.orderMode !== 'all'
@@ -7484,7 +7496,9 @@
         <td class="db-row-selector">${selected ? '&#9654;' : ''}</td>
         <td class="db-order-link">${escapeHtml(job.order_no || '')}</td>
         <td class="db-invoice-number-cell">${renderInvoiceNumberCell(job)}</td>
-        <td class="db-customer-link">${listCellText(job.customer_name)}</td>
+        <td class="db-customer-link">${customerKey
+          ? `<button type="button" data-db-open-order-customer="${escapeAttr(customerKey)}">${customerName}</button>`
+          : customerName}</td>
         <td class="db-type-cell db-type-${categoryForJob(job)}">${escapeHtml(typeAbbr(job))}</td>
         <td>${listCellText(job.job_title)}</td>
         <td>${escapeHtml(outstandingTakenByFirstName(job))}</td>
