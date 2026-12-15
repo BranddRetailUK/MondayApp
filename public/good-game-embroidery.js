@@ -97,12 +97,38 @@
       input.accept = '.' + extension;
       input.hidden = true;
       const button = element('button', 'gg-embroidery-download', label);
+      const choice = element('select');
+      const type = extension === 'pxf' ? 'PXF' : 'runsheet';
+      choice.setAttribute('aria-label', 'Choose ' + type + ' to replace');
+      let matches;
+      function updateTarget() {
+        matches = extension === 'pdf' ? line.runsheets || [] :
+          (line.sourceFiles || []).filter(file => file.placement === (placement ? placement.value : line.placements[0]));
+        choice.hidden = matches.length < 2;
+        choice.replaceChildren(new Option('Choose ' + type + ' to replace', ''));
+        for (const [index, file] of matches.entries()) {
+          choice.append(new Option((index + 1) + '. ' + file.filename, file.id));
+        }
+        button.textContent = matches.length && (!placement || placement.value || extension === 'pdf')
+          ? label.replace('Upload', 'Replace') : label;
+        button.title = matches.length === 1 ? matches[0].filename : '';
+      }
+      if (extension === 'pxf' && placement) placement.addEventListener('change', () => {
+        feedback.textContent = '';
+        updateTarget();
+      });
+      updateTarget();
       button.type = 'button';
       button.addEventListener('click', () => {
         if (loading) return;
         if (extension === 'pxf' && placement && !placement.value) {
           feedback.textContent = 'Choose a PXF placement first.';
           placement.focus();
+          return;
+        }
+        if (!choice.hidden && !choice.value) {
+          feedback.textContent = 'Choose the ' + type + ' to replace first.';
+          choice.focus();
           return;
         }
         input.click();
@@ -115,6 +141,7 @@
           feedback.textContent = 'Choose a non-empty ' + extension.toUpperCase() + ' file up to 4 MB.';
           return;
         }
+        const replaceId = matches.length === 1 ? matches[0].id : choice.value || null;
         const target = extension === 'pxf' ? placement?.value || line.placements[0] : undefined;
         loading = true;
         refresh.disabled = true;
@@ -130,7 +157,7 @@
           const response = await fetch(apiPath + '/files', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ orderKey: order.orderKey, lineId: line.lineId,
-              filename: file.name, placement: target, storage, data }),
+              filename: file.name, placement: target, replaceId, storage, data }),
           });
           const result = await response.json();
           if (response.status !== 201 || !result.id) {
@@ -148,6 +175,7 @@
         feedback.textContent = storage === 'product' ? 'Saved to GG product.' : 'Saved to this order line.';
         await load({ orderKey: order.orderKey, lineId: line.lineId, message: feedback.textContent });
       });
+      panel.insertBefore(choice, panel.querySelector('button'));
       panel.append(input, button);
     }
     if (line.productStorageAvailable) addPicker('pxf', 'Upload PXF');
@@ -203,7 +231,9 @@
     viewRunsheet.disabled = !runsheets.length;
     viewRunsheet.addEventListener('click', () => openRunsheet(runsheets, query));
     actions.append(fileButton(line.files, 'dst', query), fileButton(line.sourceFiles || [], 'pxf', query), viewRunsheet);
-    card.append(orderNumber, summary, previews, actions);
+    const heading = element('div', 'gg-embroidery-card-heading');
+    heading.append(orderNumber);
+    card.append(heading, summary, previews, actions);
     if (order.attachmentAllowed) {
       const uploads = uploadControls(order, line);
       if (saved?.orderKey === order.orderKey && saved.lineId === line.lineId) {
@@ -215,7 +245,7 @@
       const positions = missing.filter(Boolean).map(placementLabel);
       const needed = positions.length && line.placements.length > 1
         ? `DST needed · ${positions.join(', ')}` : 'DST needed';
-      card.append(element('span', 'gg-embroidery-missing', needed));
+      heading.append(element('span', 'gg-embroidery-missing', needed));
     }
     return card;
   }

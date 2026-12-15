@@ -59,13 +59,13 @@ function createRouter({ fetchImpl = fetch, env = process.env } = {}) {
     if (!req.is('application/json')) return res.sendStatus(415);
     next();
   }, express.json({ limit: '6mb' }), handle(async (req, res) => {
-    const { orderKey, lineId, filename, data, placement, storage } = req.body || {};
+    const { orderKey, lineId, filename, data, placement, replaceId, storage } = req.body || {};
     if (typeof filename !== 'string' || !/\.(pxf|pdf)$/i.test(filename) || typeof data !== 'string') {
       return res.status(400).json({ error: 'Choose a PXF source or PDF runsheet.' });
     }
     const operator = req.hubUser.email.trim().toLowerCase().split('@')[0];
     const response = await requestGoodGame(QUEUE_PATH + '/files', {
-      orderKey, lineId, filename, data, placement, storage, operator,
+      orderKey, lineId, filename, data, placement, replaceId, storage, operator,
     });
     if ([400, 404, 409, 413].includes(response.status)) {
       const { error } = await response.json();

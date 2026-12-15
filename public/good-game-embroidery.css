@@ -44,8 +44,9 @@
   border-radius: 14px; color: #f4f5ef;
 }
 .gg-embroidery-card.gg-embroidery-review { background: #39271a; border-color: #ab7248; }
+.gg-embroidery-card-heading { display: flex; align-items: center; gap: 8px; overflow-wrap: anywhere; }
 .gg-embroidery-order {
-  align-self: flex-start; display: flex; align-items: center; min-height: 24px;
+  display: flex; align-items: center; min-height: 24px;
   padding: 0 2px; color: var(--job-accent); font-size: .8rem; font-weight: 750;
 }
 .gg-embroidery-summary h2 {
@@ -68,7 +69,7 @@
   .gg-embroidery-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .gg-embroidery-runsheet { grid-column: 1 / -1; }
 }
-.gg-embroidery-download, .gg-embroidery-missing {
+.gg-embroidery-download {
   display: flex; align-items: center; justify-content: center; min-height: 34px; padding: 4px 5px;
   font-size: .74rem; font-weight: 700; line-height: 1.13; text-align: center; overflow-wrap: anywhere;
 }
@@ -78,7 +79,7 @@
 }
 .gg-embroidery-download:disabled { color: var(--muted); opacity: .6; cursor: default; }
 .gg-embroidery-download:not(:disabled):hover { border-color: #d7ff45; }
-.gg-embroidery-missing { font-size: .74rem; color: #ffd0a9; }
+.gg-embroidery-missing { font-size: .76rem; font-weight: 750; color: #ff6262; line-height: 1.2; }
 .gg-embroidery-tab:focus-visible, .gg-embroidery-download:focus-visible,
 .gg-embroidery-heading .btn:focus-visible { outline: 2px solid #d7ff45; outline-offset: -2px; }
 .gg-embroidery-file-list { min-width: 0; }

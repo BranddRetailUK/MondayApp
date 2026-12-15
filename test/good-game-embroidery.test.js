@@ -28,6 +28,7 @@ test('only Production and Lubos can read jobs, download files and upload PXF or 
         const body = JSON.parse(options.body);
         assert.equal(body.operator, body.filename === 'front.pxf' ? 'production' : 'lubos');
         assert.equal(body.promoteFileId, undefined);
+        assert.equal(body.replaceId, id);
         assert.equal(body.data.length, 200000);
         if (body.lineId === 'missing') return Response.json({ error: 'Missing line.' }, { status: 404 });
         return Response.json({ file: { id } }, { status: 201 });
@@ -91,7 +92,7 @@ test('only Production and Lubos can read jobs, download files and upload PXF or 
   const send = (headers, changes = {}) => fetch(queue + '/files', {
     method: 'POST', headers: { origin, 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify({ orderKey: '42', lineId: '13', filename: 'front.pxf', placement: 'front',
-      storage: 'product', data: 'YWFh'.repeat(50000), operator: 'fake', promoteFileId: id, ...changes }),
+      storage: 'product', replaceId: id, data: 'YWFh'.repeat(50000), operator: 'fake', promoteFileId: id, ...changes }),
   });
   const before = calls.length;
   assert.equal((await send({})).status, 401);

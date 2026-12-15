@@ -88,6 +88,7 @@ Security rules:
   garment, outstanding quantity, variant and scaled artwork previews. Each card presents DST and
   PXF downloads plus a full-screen Runsheet viewer with its own Download button. Desktop shows
   all three actions in one row. Mobile places View Runsheet below the two download controls.
+  Missing DST status appears in red beside the order reference.
 - `GET /api/good-game-embroidery` loads the live Good Game queue from the Hub server.
   GET on the same prefix with `/:id/download`, `/pxf/:id/download` or `/runsheets/:id` requires
   `orderKey` and `lineId` and returns the listed file after Good Game rechecks the outstanding
@@ -98,9 +99,11 @@ Security rules:
   Game). Only the Hub server sends the token. Good Game owns file storage, DST replacement and order state.
 - Same-origin POST `/api/good-game-embroidery/files` accepts JSON up to 6 MiB from the same two
   full-access accounts. The server supplies the session operator and forwards orderKey, lineId,
-  filename, base64 data, optional placement and expected storage to GG's integration POST `/files`.
+  filename, base64 data, optional placement, replaceId and expected storage to GG's integration POST `/files`.
   The card saves a selected PXF or PDF up to 4 MiB immediately and refreshes on success. GG
-  rechecks the outstanding line and product match. PXF requires a verified product and selection
+  rechecks the outstanding line and product match. When a matching file exists the action reads
+  Replace. The Hub sends its ID, or offers a choice if several files match. GG deletes the selected
+  old file when saving changed bytes atomically. Stale replacements require refreshing the queue. PXF requires a verified product and selection
   when there are multiple placements. Runsheets apply to the product placement set or, for
   unverified or customised lines, just that order line. DST uploads remain exclusive to GG.
 
