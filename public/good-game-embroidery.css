@@ -37,7 +37,7 @@
 
 .gg-embroidery-card {
   --job-accent: #d7ff45;
-  aspect-ratio: 1; min-width: 0; min-height: 0; padding: 10px; overflow: auto;
+  min-width: 0; min-height: 300px; padding: 10px; overflow: auto;
   display: flex; flex-direction: column; gap: 6px;
   background: #202e1a;
   border: 1px solid #658258;
@@ -57,7 +57,7 @@
   white-space: nowrap; text-overflow: ellipsis; overflow: hidden;
 }
 .gg-embroidery-previews {
-  min-height: 52px; flex: 1 0 52px; display: flex; gap: 5px; align-items: center;
+  min-height: 52px; flex: 1 0 88px; display: flex; gap: 5px; align-items: center;
   justify-content: safe center; overflow-x: auto; border-radius: 7px; background: #0002;
 }
 .gg-embroidery-previews figure { flex: 1 0 0; min-width: min(72px, 100%); height: 100%; margin: 0; }
@@ -100,3 +100,11 @@
 @media (pointer: coarse) {
   .gg-embroidery-heading button, .gg-embroidery-tab, .gg-embroidery-download { min-height: 44px; }
 }
+
+.gg-embroidery-uploads { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+.gg-embroidery-uploads select, .gg-embroidery-uploads [role=status], .gg-embroidery-uploads button:only-of-type {
+  grid-column: 1 / -1; min-width: 0;
+}
+.gg-embroidery-uploads select { min-height: 34px; }
+.gg-embroidery-uploads [role=status] { font-size: .8rem; overflow-wrap: anywhere; }
+.gg-embroidery-uploads [role=status]:empty { display: none; }

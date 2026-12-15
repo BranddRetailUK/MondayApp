@@ -38,12 +38,14 @@ app.post('/api/email-campaigns/webhook', express.raw({ type: 'application/json',
 const siteAnalyticsRoutes = require('./routes/site-analytics');
 app.use('/api/site-analytics/events', siteAnalyticsRoutes.createPublicRouter(require('./db/pool')));
 
+// Authorize file uploads before the route-specific JSON parser.
+app.use('/api/good-game-embroidery', attachHubUser, require('./routes/good-game-embroidery').createRouter());
+
 // ---- parse JSON BEFORE routes
 app.use(express.json());
 app.use(attachHubUser);
 
 app.use(require('./routes/hub-auth'));
-app.use('/api/good-game-embroidery', require('./routes/good-game-embroidery').createRouter());
 app.use('/api/customer-groups', requireHubFullApiAccess, require('./routes/customer-groups').createRouter(require('./db/pool')));
 app.use('/api/site-analytics', requireHubFullApiAccess, siteAnalyticsRoutes.createAdminRouter(require('./db/pool')));
 app.use('/api/email-campaigns', requireHubFullApiAccess, emailCampaignRoutes.createRouter(require('./db/pool')));

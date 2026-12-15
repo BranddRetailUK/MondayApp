@@ -82,7 +82,7 @@ Security rules:
 
 - The Good Game storefront wordmark is the final sidebar tab, immediately below Customers, for the full-access Hub accounts
   `production@ultimatepromotions.co.uk` and `lubos@ultimatepromotions.co.uk`. The server uses the
-  same account check for the tab capability on `/api/auth/me` and for both read endpoints.
+  same account check for the tab capability on `/api/auth/me` and for all embroidery endpoints.
 - The `/?tab=good-game-embroidery` view mirrors the Good Game Production Embroidery cards with
   Good Game's original colours. It loads on tab entry or Refresh and shows the order reference,
   garment, outstanding quantity, variant and scaled artwork previews. Each card presents DST and
@@ -95,8 +95,14 @@ Security rules:
   exact account permission. The Hub keeps no production job or file copies.
 - Railway config on the Hub service is `GOOD_GAME_EMBROIDERY_ORIGIN` (the Good Game root API HTTPS
   origin) and `ULTIMATE_HUB_EMBROIDERY_TOKEN` (a 32-byte hex service secret also configured on Good
-  Game). Only the Hub server sends the token. Good Game owns file uploads, DST replacement, and
-  order state. The Hub has read-only access to the queue, previews and downloads.
+  Game). Only the Hub server sends the token. Good Game owns file storage, DST replacement and order state.
+- Same-origin POST `/api/good-game-embroidery/files` accepts JSON up to 6 MiB from the same two
+  full-access accounts. The server supplies the session operator and forwards orderKey, lineId,
+  filename, base64 data, optional placement and expected storage to GG's integration POST `/files`.
+  The card saves a selected PXF or PDF up to 4 MiB immediately and refreshes on success. GG
+  rechecks the outstanding line and product match. PXF requires a verified product and selection
+  when there are multiple placements. Runsheets apply to the product placement set or, for
+  unverified or customised lines, just that order line. DST uploads remain exclusive to GG.
 
 ### DTF Uploader
 

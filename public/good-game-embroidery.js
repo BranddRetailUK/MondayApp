@@ -77,7 +77,92 @@
     runsheetSelect.onchange = null;
   });
 
-  function renderCard(order, line) {
+  function uploadControls(order, line) {
+    const panel = element('div', 'gg-embroidery-uploads');
+    const feedback = element('span');
+    feedback.setAttribute('role', 'status');
+    const storage = line.productStorageAvailable ? 'product' : 'line';
+    let placement;
+    if (line.productStorageAvailable && line.placements.length > 1) {
+      placement = element('select');
+      placement.setAttribute('aria-label', 'PXF placement');
+      placement.append(new Option('Choose PXF placement', ''));
+      for (const value of line.placements) placement.append(new Option(placementLabel(value), value));
+      panel.append(placement);
+    }
+
+    function addPicker(extension, label) {
+      const input = element('input');
+      input.type = 'file';
+      input.accept = '.' + extension;
+      input.hidden = true;
+      const button = element('button', 'gg-embroidery-download', label);
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        if (loading) return;
+        if (extension === 'pxf' && placement && !placement.value) {
+          feedback.textContent = 'Choose a PXF placement first.';
+          placement.focus();
+          return;
+        }
+        input.click();
+      });
+      input.addEventListener('change', async () => {
+        const file = input.files[0];
+        input.value = '';
+        if (!file || loading) return;
+        if (!file.name.toLowerCase().endsWith('.' + extension) || !file.size || file.size > 4 * 1024 * 1024) {
+          feedback.textContent = 'Choose a non-empty ' + extension.toUpperCase() + ' file up to 4 MB.';
+          return;
+        }
+        const target = extension === 'pxf' ? placement?.value || line.placements[0] : undefined;
+        loading = true;
+        refresh.disabled = true;
+        setUploadBusy(true);
+        feedback.textContent = 'Saving to Good Game…';
+        try {
+          const data = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result.split(',')[1]);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          const response = await fetch(apiPath + '/files', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ orderKey: order.orderKey, lineId: line.lineId,
+              filename: file.name, placement: target, storage, data }),
+          });
+          const result = await response.json();
+          if (response.status !== 201 || !result.id) {
+            feedback.textContent = result.error || 'Upload failed. Refresh and try again.';
+            return;
+          }
+        } catch {
+          feedback.textContent = 'Could not confirm the upload. Refresh to check before retrying.';
+          return;
+        } finally {
+          loading = false;
+          refresh.disabled = false;
+          setUploadBusy(false);
+        }
+        feedback.textContent = storage === 'product' ? 'Saved to GG product.' : 'Saved to this order line.';
+        await load({ orderKey: order.orderKey, lineId: line.lineId, message: feedback.textContent });
+      });
+      panel.append(input, button);
+    }
+    if (line.productStorageAvailable) addPicker('pxf', 'Upload PXF');
+    addPicker('pdf', line.productStorageAvailable ? 'Upload Runsheet PDF' : 'Upload Runsheet PDF · This line only');
+    panel.append(feedback);
+    return panel;
+  }
+
+  function setUploadBusy(busy) {
+    for (const control of grid.querySelectorAll('.gg-embroidery-uploads button, .gg-embroidery-uploads select')) {
+      control.disabled = busy;
+    }
+  }
+
+  function renderCard(order, line, saved) {
     const card = element('article', 'gg-embroidery-card');
     const missing = line.placements.length > 1
       ? line.placements.filter(placement => !line.files.some(file => file.placement === placement))
@@ -119,6 +204,13 @@
     viewRunsheet.addEventListener('click', () => openRunsheet(runsheets, query));
     actions.append(fileButton(line.files, 'dst', query), fileButton(line.sourceFiles || [], 'pxf', query), viewRunsheet);
     card.append(orderNumber, summary, previews, actions);
+    if (order.attachmentAllowed) {
+      const uploads = uploadControls(order, line);
+      if (saved?.orderKey === order.orderKey && saved.lineId === line.lineId) {
+        uploads.querySelector('[role=status]').textContent = saved.message;
+      }
+      card.append(uploads);
+    }
     if (missing.length) {
       const positions = missing.filter(Boolean).map(placementLabel);
       const needed = positions.length && line.placements.length > 1
@@ -128,10 +220,11 @@
     return card;
   }
 
-  async function load() {
+  async function load(saved) {
     if (loading) return;
     loading = true;
     refresh.disabled = true;
+    setUploadBusy(true);
     status.textContent = grid.childElementCount ? 'Refreshing embroidery jobs…' : 'Loading embroidery jobs…';
     status.hidden = false;
     try {
@@ -141,7 +234,7 @@
         throw new Error('Queue unavailable');
       }
       const { rows } = await response.json();
-      const cards = rows.flatMap(order => order.embroidery.map(line => renderCard(order, line)));
+      const cards = rows.flatMap(order => order.embroidery.map(line => renderCard(order, line, saved)));
       grid.replaceChildren(...cards);
       status.textContent = cards.length ? '' : 'No embroidery jobs awaiting production.';
       status.hidden = cards.length > 0;
@@ -152,6 +245,7 @@
     } finally {
       loading = false;
       refresh.disabled = false;
+      setUploadBusy(false);
     }
   }
 

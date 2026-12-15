@@ -4,7 +4,7 @@ const { once } = require('node:events');
 const express = require('express');
 const { createRouter } = require('../src/routes/good-game-embroidery');
 
-test('only Production and Lubos can read the queue, download DST or PXF and preview runsheets', async t => {
+test('only Production and Lubos can read jobs, download files and upload PXF or PDF', async t => {
   const token = 'a'.repeat(64);
   const id = '11111111-1111-1111-1111-111111111111';
   const bytes = Buffer.from([76, 65, 58, 0, 255, 26]);
@@ -23,6 +23,15 @@ test('only Production and Lubos can read the queue, download DST or PXF and prev
       assert.equal(url.origin, 'https://good-game.example');
       assert.equal(options.headers.Authorization, 'Bearer ' + token);
       assert.equal(options.redirect, 'error');
+      if (options.method === 'POST') {
+        assert.equal(url.pathname, '/api/integrations/ultimate-hub/embroidery/files');
+        const body = JSON.parse(options.body);
+        assert.equal(body.operator, body.filename === 'front.pxf' ? 'production' : 'lubos');
+        assert.equal(body.promoteFileId, undefined);
+        assert.equal(body.data.length, 200000);
+        if (body.lineId === 'missing') return Response.json({ error: 'Missing line.' }, { status: 404 });
+        return Response.json({ file: { id } }, { status: 201 });
+      }
       if (url.pathname.includes('/runsheets/')) {
         const disposition = url.searchParams.get('download') === '1' ? 'attachment' : 'inline';
         return new Response(bytes, { headers: { 'Content-Type': 'application/pdf',
@@ -77,4 +86,20 @@ test('only Production and Lubos can read the queue, download DST or PXF and prev
   }
   assert.equal((await fetch(download.replace('lineId=13', 'lineId=99'), { headers: production })).status, 404);
   assert.equal((await fetch(queue, { headers: production, method: 'POST' })).status, 404);
+
+  const origin = new URL(queue).origin;
+  const send = (headers, changes = {}) => fetch(queue + '/files', {
+    method: 'POST', headers: { origin, 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify({ orderKey: '42', lineId: '13', filename: 'front.pxf', placement: 'front',
+      storage: 'product', data: 'YWFh'.repeat(50000), operator: 'fake', promoteFileId: id, ...changes }),
+  });
+  const before = calls.length;
+  assert.equal((await send({})).status, 401);
+  assert.equal((await send({ ...production, 'test-scope': 'dtf_only' })).status, 403);
+  assert.equal((await send({ ...production, origin: 'https://other.example' })).status, 403);
+  assert.equal((await send(production, { filename: 'replace.dst' })).status, 400);
+  assert.equal(calls.length, before);
+  assert.equal((await send(production)).status, 201);
+  assert.deepEqual(await (await send(lubos, { filename: 'run.pdf' })).json(), { id });
+  assert.equal((await send(production, { lineId: 'missing' })).status, 404);
 });

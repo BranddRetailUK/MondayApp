@@ -16,14 +16,17 @@ function createRouter({ fetchImpl = fetch, env = process.env } = {}) {
     next();
   });
 
-  async function getGoodGame(path) {
+  async function requestGoodGame(path, upload) {
     const origin = new URL(env.GOOD_GAME_EMBROIDERY_ORIGIN);
     const token = env.ULTIMATE_HUB_EMBROIDERY_TOKEN || '';
     if (origin.protocol !== 'https:' || origin.href !== origin.origin + '/' || !TOKEN.test(token)) {
       throw new Error('Embroidery integration configuration is invalid');
     }
+    const headers = { Authorization: 'Bearer ' + token, 'Accept-Encoding': 'identity' };
+    if (upload) headers['Content-Type'] = 'application/json';
     return fetchImpl(new URL(path, origin), {
-      headers: { Authorization: 'Bearer ' + token, 'Accept-Encoding': 'identity' },
+      headers,
+      ...(upload ? { method: 'POST', body: JSON.stringify(upload) } : {}),
       redirect: 'error',
       signal: AbortSignal.timeout(20_000),
     });
@@ -39,7 +42,7 @@ function createRouter({ fetchImpl = fetch, env = process.env } = {}) {
   };
 
   router.get('/', handle(async (_req, res) => {
-    const response = await getGoodGame(QUEUE_PATH);
+    const response = await requestGoodGame(QUEUE_PATH);
     if (!response.ok) {
       await response.body?.cancel();
       throw new Error('Queue unavailable');
@@ -47,6 +50,34 @@ function createRouter({ fetchImpl = fetch, env = process.env } = {}) {
     const { rows } = await response.json();
     if (!Array.isArray(rows)) throw new Error('Invalid queue response');
     return res.json({ rows });
+  }));
+
+  router.post('/files', (req, res, next) => {
+    if (req.get('origin') !== req.protocol + '://' + req.get('host')) {
+      return res.status(403).json({ error: 'Upload from Ultimate Hub.' });
+    }
+    if (!req.is('application/json')) return res.sendStatus(415);
+    next();
+  }, express.json({ limit: '6mb' }), handle(async (req, res) => {
+    const { orderKey, lineId, filename, data, placement, storage } = req.body || {};
+    if (typeof filename !== 'string' || !/\.(pxf|pdf)$/i.test(filename) || typeof data !== 'string') {
+      return res.status(400).json({ error: 'Choose a PXF source or PDF runsheet.' });
+    }
+    const operator = req.hubUser.email.trim().toLowerCase().split('@')[0];
+    const response = await requestGoodGame(QUEUE_PATH + '/files', {
+      orderKey, lineId, filename, data, placement, storage, operator,
+    });
+    if ([400, 404, 409, 413].includes(response.status)) {
+      const { error } = await response.json();
+      return res.status(response.status).json({ error });
+    }
+    if (response.status !== 201) {
+      await response.body?.cancel();
+      throw new Error('Upload unavailable');
+    }
+    const { file } = await response.json();
+    if (!FILE_ID.test(file?.id)) throw new Error('Invalid upload response');
+    return res.status(201).json({ id: file.id });
   }));
 
   async function readFile(req, res, format = 'dst') {
@@ -62,7 +93,7 @@ function createRouter({ fetchImpl = fetch, env = process.env } = {}) {
     const attachmentPath = {
       dst: `/${id}/download`, pxf: `/pxf/${id}/download`, pdf: `/runsheets/${id}`,
     }[format];
-    const response = await getGoodGame(`${QUEUE_PATH}${attachmentPath}?${query}`);
+    const response = await requestGoodGame(`${QUEUE_PATH}${attachmentPath}?${query}`);
     if (response.status === 404) {
       await response.body?.cancel();
       return res.status(404).json({ error: 'This file is no longer available. Refresh the queue.' });
