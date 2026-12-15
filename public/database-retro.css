@@ -746,12 +746,12 @@ body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warni
     flex-basis: 114px;
   }
 
-  #tab-database .db-order-view {
-    --order-panel-height: max(560px, 100dvh - 330px);
+  #tab-database :is(.db-order-view, .db-customer-view) {
+    --record-panel-height: max(560px, 100dvh - 330px);
   }
-  #tab-database .db-order-header { height: 132px; }
+  #tab-database :is(.db-order-header, .db-customer-header) { height: 132px; }
   #tab-database .db-order-line { align-items: center; margin-bottom: 14px; }
-  #tab-database .db-order-header :is(.db-title-input, .db-order-number-input) {
+  #tab-database :is(.db-order-header, .db-customer-header) :is(.db-title-input, .db-order-number-input, .db-customer-manager-select) {
     height: 44px;
     padding-inline: 8px;
   }
@@ -764,16 +764,16 @@ body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warni
     line-height: 1.25;
   }
   #tab-database .db-pre-completion-invoice-button { flex-grow: 1.3; max-width: 130px; }
-  #tab-database .db-order-stats-drawer { top: 10px; height: 112px; }
+  #tab-database :is(.db-order-stats-drawer, .db-customer-header-stats) { top: 10px; height: 112px; }
   #tab-database :is(.db-order-header-stats, .db-order-stats-toggle) { height: 100%; }
-  #tab-database .db-order-header-stats .db-customer-overview-card span {
+  #tab-database :is(.db-order-header-stats, .db-customer-header-stats) .db-customer-overview-card span {
     height: 22px;
     padding: 4px;
     font-size: 11px;
   }
-  #tab-database .db-order-header-stats .db-customer-overview-card strong { font-size: 13px; }
-  #tab-database .db-order-tabs { height: 42px; }
-  #tab-database .db-order-panel.active { min-height: var(--order-panel-height); }
+  #tab-database :is(.db-order-header-stats, .db-customer-header-stats) .db-customer-overview-card strong { font-size: 13px; }
+  #tab-database :is(.db-order-tabs, .db-customer-tabs) { height: 42px; margin-top: 8px; }
+  #tab-database .db-order-panel.active { min-height: var(--record-panel-height); }
   #tab-database .db-details-layout .db-form-row {
     font-size: 14px;
     margin: 0;
@@ -794,11 +794,15 @@ body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warni
   #tab-database .db-order-delete-button { height: 38px; font-size: 14px; }
 
   #tab-database :is(.db-items-layout, .db-design-layout) {
-    height: var(--order-panel-height);
+    height: var(--record-panel-height);
     display: grid;
-    grid-template-rows: minmax(0, 44fr) minmax(0, 56fr);
     padding: 18px;
-    gap: 16px;
+    gap: var(--panel-gap);
+    --panel-gap: 16px;
+  }
+  #tab-database .db-items-layout {
+    /* Give stock two more 35px rows from the lower grid without resizing any rows. */
+    grid-template-rows: calc((100% - var(--panel-gap)) * 0.44 + 70px) minmax(0, 1fr);
   }
   #tab-database .db-design-layout { grid-template-rows: minmax(0, 1fr) auto; }
   #tab-database :is(.db-items-stock-frame, .db-items-lower-grid, .db-design-table-frame, .db-screens-row) {
@@ -833,13 +837,17 @@ body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warni
     min-width: 1040px;
   }
 
-  #tab-database .db-order-title-area {
+  #tab-database :is(.db-order-title-area, .db-customer-title-area) {
     width: calc(100% - 396px);
+    padding: 10px 0 0 20px;
   }
 
-  #tab-database .db-customer-title-area {
-    width: calc(100% - 372px);
-  }
+  #tab-database .db-customer-header-stats { width: 386px; }
+  #tab-database .db-customer-title-area .db-order-number-input { flex-basis: 116px; }
+  #tab-database .db-customer-title-area .db-customer-line { margin-bottom: 0; }
+  #tab-database .db-customer-title-area .db-customer-code-line { margin-top: 24px; }
+  #tab-database .db-customer-manager-label { margin-left: 12px; }
+  #tab-database .db-customer-manager-select { flex: 1; min-width: 0; max-width: 320px; }
 
   #tab-database :is(.db-order-title-area, .db-customer-title-area) .db-title-input {
     flex: 1 1 0;
@@ -848,7 +856,7 @@ body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warni
 
   #db-order-proof-panel.active,
   #db-order-files-panel.active {
-    height: var(--order-panel-height);
+    height: var(--record-panel-height);
   }
 }
 
@@ -917,8 +925,23 @@ body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warni
   }
   #tab-database .db-contact-name-row { grid-template-columns: 66px 60px 1fr 1fr; }
   #tab-database .db-contact-two-column-row { grid-template-columns: 66px 1fr 62px 1.5fr; }
-  #tab-database .db-contact-card-row { height: 30px; }
-  #tab-database .db-contact-card input { height: 26px; }
+  #tab-database .db-customer-panel {
+    height: var(--record-panel-height);
+    padding: 18px;
+  }
+  #tab-database .db-customer-panel:not(#db-customer-orders-panel) .db-customer-table-frame { height: 100%; }
+  #tab-database .db-customer-orders-search { flex-basis: 32px; }
+  #tab-database .db-customer-contacts-layout { grid-template-columns: minmax(0, 1fr) 150px; }
+  #tab-database :is(.db-contact-card-row, .db-customer-address-row) { height: 43px; }
+  #tab-database :is(.db-contact-card input, .db-customer-address-row input, .db-customer-orders-search input) {
+    height: 32px;
+    padding-inline: 6px;
+  }
+  #tab-database :is(.db-customer-address-column h3, .db-customer-address-row, .db-contact-add-button, .db-address-add-button) {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  #tab-database .db-customer-address-summary { min-height: 42px; }
   #tab-database .db-legacy-table button { font-size: 14px; }
   #tab-database :is(.db-customers-toolbar, .db-styles-toolbar, .db-stock-ordering-actions),
   #tab-database :is(.db-customers-toolbar, .db-styles-toolbar, .db-stock-ordering-actions) :is(input, select, button) {
