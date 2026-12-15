@@ -904,6 +904,7 @@ router.get('/api/database/jobs', async (req, res) => {
               j.source_year,
               j.order_type,
               j.order_type_abbr,
+              j.customer_id,
               j.customer_name,
               j.customer_code,
               j.contact_name,
