@@ -843,6 +843,15 @@ body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warni
   }
 
   #tab-database .db-customer-header-stats { width: 386px; }
+  @supports (field-sizing: content) {
+    #tab-database .db-customer-title-area #db-customer-name {
+      field-sizing: content;
+      flex: 0 1 auto;
+      width: auto;
+      padding-inline: 10px;
+      text-overflow: ellipsis;
+    }
+  }
   #tab-database .db-customer-title-area .db-order-number-input { flex-basis: 116px; }
   #tab-database .db-customer-title-area .db-customer-line { margin-bottom: 0; }
   #tab-database .db-customer-title-area .db-customer-code-line { margin-top: 24px; }
@@ -931,7 +940,34 @@ body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warni
   }
   #tab-database .db-customer-panel:not(#db-customer-orders-panel) .db-customer-table-frame { height: 100%; }
   #tab-database .db-customer-orders-search { flex-basis: 32px; }
-  #tab-database .db-customer-contacts-layout { grid-template-columns: minmax(0, 1fr) 150px; }
+  #tab-database .db-customer-contacts-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+  #tab-database .db-contact-cards-scroll {
+    grid-auto-rows: max-content;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    align-content: start;
+  }
+  #tab-database .db-contact-cards-scroll > .db-panel-message { grid-column: 1 / -1; }
+  #tab-database .db-contact-card {
+    container-type: inline-size;
+    margin: 0;
+  }
+  #tab-database .db-contact-address-row { grid-template-columns: 66px 1fr; }
+  #tab-database .db-contact-actions-panel { justify-self: end; height: auto; }
+  #tab-database .db-contact-add-button { position: static; }
+  @container (max-width: 520px) {
+    #tab-database .db-contact-card .db-contact-two-column-row {
+      grid-template-columns: 66px minmax(0, 1fr);
+      grid-auto-rows: 43px;
+      row-gap: 0;
+      height: auto;
+    }
+  }
   #tab-database :is(.db-contact-card-row, .db-customer-address-row) { height: 43px; }
   #tab-database :is(.db-contact-card input, .db-customer-address-row input, .db-customer-orders-search input) {
     height: 32px;
