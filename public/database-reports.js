@@ -99,10 +99,6 @@
     });
     $('db-reports-chart').addEventListener('pointerleave', hideHover);
     $('db-reports-chart').addEventListener('focusout', event => { if (!$('db-reports-chart').contains(event.relatedTarget)) hideHover(); });
-    new ResizeObserver(() => {
-      const view = $('db-reports-view');
-      if (view.offsetHeight) view.closest('.db-legacy-app').style.setProperty('--db-reports-height', `${Math.ceil(view.offsetHeight * 1.2 + 60)}px`);
-    }).observe($('db-reports-view'));
     mounted = true;
   }
   function clear() {

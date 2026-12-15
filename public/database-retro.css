@@ -593,14 +593,14 @@ body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warni
 
   #db-home-view.active {
     flex: none;
-    width: 1000px;
+    width: 904px;
     height: 540px;
     margin: auto;
-    zoom: min(1.2, tan(atan2(100cqw, 1000px)));
+    zoom: min(1.34, tan(atan2(100cqw, 904px)));
   }
 
-  #db-home-view .db-menu-left { left: 75px; }
-  #db-home-view .db-menu-right { right: 75px; }
+  #db-home-view .db-menu-left { left: 27px; }
+  #db-home-view .db-menu-right { right: 27px; }
 
   #db-home-view > .db-home-logo {
     position: absolute;
@@ -642,27 +642,19 @@ body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warni
 
   #tab-database #db-to-invoice-table :is(th, td) {
     font-weight: 700;
-    white-space: normal;
-    overflow-wrap: anywhere;
   }
 
   #db-to-invoice-table th:nth-child(2) { width: 86px; }
-  #db-to-invoice-table th:nth-child(3) { width: 25%; }
+  #db-to-invoice-table th:nth-child(3) { width: clamp(210px, 26cqw, 310px); }
   #db-to-invoice-table th:nth-child(4) { width: 54px; }
   #db-to-invoice-table th:nth-child(6) { width: 116px; }
   #db-to-invoice-table th:nth-child(7) { width: 110px; }
 
   #db-outstanding-table .db-dashboard-status-label {
+    display: block;
     padding: 4px 8px;
     line-height: 19px;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  #db-outstanding-table tbody td:nth-child(4),
-  #db-outstanding-table tbody td:nth-child(6) {
-    white-space: normal;
-    overflow-wrap: anywhere;
+    text-overflow: ellipsis;
   }
 
   #db-outstanding-view .db-outstanding-controls {
@@ -783,4 +775,86 @@ body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warni
   #db-order-files-panel.active {
     height: max(524px, calc(100dvh - 245px));
   }
+}
+
+/* Keep native selection and keyboard behaviour, with one inset chevron. */
+@media (forced-colors: none) {
+  :is(#tab-database, .db-add-address-modal, .db-visual-modal, .db-custom-line-modal)
+    select:not([multiple]):is(:not([size]), [size="1"]) {
+    appearance: none;
+    padding-right: 27px !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5' fill='none' stroke='%23243f4e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important;
+    background-position: right 9px center !important;
+    background-size: 11px 8px !important;
+  }
+}
+
+@media (min-width:961px), (min-width:721px) and (min-height:521px) {
+  #tab-database .db-legacy-table:where(:not(#db-outstanding-table, #db-to-invoice-table)) > :is(thead, tbody) > tr > :is(th, td) {
+    font-size: 14px;
+    line-height: 19px;
+    height: 28px;
+    padding: 4px 6px;
+  }
+  #tab-database table :is(th, td),
+  #tab-database table :is(th, td) :is(button, a, span, small) {
+    white-space: nowrap !important;
+    overflow-wrap: normal;
+  }
+  #tab-database table :is(th,td):not([colspan]) { text-overflow: ellipsis; }
+  #tab-database .db-legacy-table .db-row-selector { padding: 0; }
+  #tab-database .db-cell-text {
+    display: block;
+    overflow: hidden;
+    margin-right: -5px;
+    mask-image: linear-gradient(to right, #000 calc(100% - 14px), transparent);
+  }
+  #db-stock-ordering-table [data-db-stock-customer-open] { max-width: 100%; }
+  #db-stock-ordering-table th:nth-child(4) { width: clamp(220px, 24cqw, 310px); }
+  #tab-database .db-dtf-table-frame table { min-width: 1050px; }
+  #tab-database .db-dtf-table-frame th:nth-child(3) { width: 20%; }
+  #tab-database .db-dtf-table-frame th:nth-child(4) { width: 20%; }
+  #tab-database #db-customer-orders-table th:nth-child(10) { width: 132px; }
+  #tab-database .db-repeat-order-button { height: 24px; }
+  #tab-database :is(.db-contact-card, .db-contact-card input, .db-customer-address-summary,
+    .db-customer-address-row input, .db-customer-orders-search, .db-customer-orders-search input,
+    .db-customer-tab, .db-order-tab, .db-users-section-title, .db-visuals-search, .db-dtf-toolbar) {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  #tab-database .db-contact-name-row { grid-template-columns: 66px 60px 1fr 1fr; }
+  #tab-database .db-contact-two-column-row { grid-template-columns: 66px 1fr 62px 1.5fr; }
+  #tab-database .db-contact-card-row { height: 30px; }
+  #tab-database .db-contact-card input { height: 26px; }
+  #tab-database .db-legacy-table button { font-size: 14px; }
+  #tab-database :is(.db-customers-toolbar, .db-styles-toolbar, .db-stock-ordering-actions),
+  #tab-database :is(.db-customers-toolbar, .db-styles-toolbar, .db-stock-ordering-actions) :is(input, select, button) {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  #tab-database :is(.db-customers-toolbar, .db-styles-toolbar) :is(input, select) { min-height: 30px; }
+  #tab-database :is(.db-customers-toolbar, .db-styles-toolbar) select { min-width: 158px; }
+  #db-customers-table { min-width: 956px; }
+  #db-customers-table th:nth-child(2) { width: clamp(230px, 26cqw, 310px); }
+  #db-customers-table th:nth-child(3) { width: max(108px, var(--db-customers-latest-order-width, 7ch)); }
+  #db-customers-table th:nth-child(5) { width: 108px; }
+  #db-customers-table th:nth-child(6) { width: 18%; }
+  #db-customers-table th:nth-child(7) { width: 85px; }
+  #db-customers-table th:nth-child(8) { width: 76px; }
+  #db-customer-orders-table th:nth-child(2) { width: 84px; }
+  #db-customer-orders-table th:nth-child(3),
+  #db-customer-orders-table th:nth-child(n+8) { width: 104px; }
+  #db-customer-orders-table th:nth-child(5),
+  #db-stock-ordering-table th:nth-child(5) { width: 54px; }
+  #db-stock-ordering-table th:nth-child(3) { width: 88px; }
+  #db-stock-ordering-table th:nth-child(7) { width: 64px; }
+  #db-stock-ordering-table:has(.db-stock-matching-notice) { min-width: 990px; }
+  #db-styles-table th:nth-child(4) { width: 134px; }
+  #db-users-table th:nth-child(4) { width: 116px; }
+  #db-signup-requests-table th:nth-child(4) { width: 264px; }
+  #db-logs-table th:nth-child(2) { width: 100px; }
+  #db-logs-table th:nth-child(3) { width: clamp(210px, 24cqw, 310px); }
+  #db-logs-table th:nth-child(6) { width: 212px; }
+  #tab-database .db-styles-layout { grid-template-columns: minmax(440px, 4fr) minmax(360px, 6fr); }
 }

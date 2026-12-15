@@ -1,7 +1,7 @@
 /* Scoped to the real DATABASE Reports page; retains its legacy palette. */
 .db-reports-view{height:auto;overflow:visible;padding-bottom:14px}
 .db-legacy-stage.db-reports-active{height:auto}
-.db-legacy-app.db-reports-expanded{height:var(--db-reports-height,1610px);min-height:0}
+
 .db-report-explore{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:10px;margin:6px 0}
 .db-report-explore label{display:flex;align-items:center;gap:6px}
 .db-report-explore select,.db-report-order-filters select,.db-report-order-filters input{font:11px Arial;border:2px inset #fff;border-radius:0;background:#ffffef;color:#000;padding:4px;min-height:28px;max-width:100%}
@@ -91,3 +91,26 @@
 #tab-database #db-reports-view .db-report-chart-legend i.is-invoiced{background:#c65e12}
 #tab-database #db-reports-view .db-report-chart-legend{font-size:13px;gap:14px}
 #tab-database #db-reports-view #db-reports-chart-subtitle{font-size:12px}
+
+/* Size the chart to its SVG viewBox so the axes and hit targets stay aligned. */
+@media (min-width:961px), (min-width:721px) and (min-height:521px) {
+  #db-reports-view .db-report-chart-panel { height:auto; }
+  #db-reports-view .db-report-chart-wrap { height:auto; aspect-ratio:900 / 236; }
+  #db-reports-view .db-report-panel-heading { height:auto; min-height:42px; flex-wrap:wrap; }
+  #db-reports-view .db-report-chart-legend > span { font-size:12px; }
+  #db-reports-view .db-report-range-buttons { height:auto; flex-wrap:wrap; }
+  #db-reports-view .db-report-compare-periods { flex-wrap:wrap; }
+  #db-reports-view select { min-width:80px; }
+  #db-reports-view .db-report-compare-month-box select:first-child { min-width:120px; }
+  #db-reports-view .db-report-order-scroll .db-report-mini-table :is(th,td) { font-size:14px; font-weight:600; }
+  #db-reports-view .db-report-insights .db-report-mini-table { table-layout:auto; font-size:14px; }
+  #db-reports-view .db-report-customers-card .db-report-mini-table tbody td:first-child,
+  #db-reports-view .db-report-order-scroll .db-report-mini-table tbody td:nth-child(2) { white-space:nowrap; }
+  #db-reports-view .db-report-order-scroll small { display:inline; margin-left:8px; }
+  @container (max-width: 1050px) {
+    #db-reports-view .db-report-kpis { height:auto; grid-template-columns:repeat(3,minmax(0,1fr)); }
+    #db-reports-view .db-report-overview strong { font-size:clamp(17px, 3cqw, 26px); }
+    #db-reports-view .db-report-overview section { padding:10px; }
+    #db-reports-view .db-report-health, #db-reports-view .db-report-insights { height:auto; grid-template-columns:1fr; }
+  }
+}

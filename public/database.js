@@ -67,8 +67,7 @@
   const OUTSTANDING_TABLE_FIXED_BASE_WIDTH = 19 + 86 + 52 + 106 + 106;
   const STOCK_ORDERING_TABLE_COLUMN_COUNT = 9;
   const STOCK_ORDERED_STATUS_LABEL = 'STOCK ORDERED';
-  const OUTSTANDING_TITLE_COLUMN_MIN_WIDTH = 120;
-  const OUTSTANDING_TITLE_CELL_EXTRA_WIDTH = 18;
+  const OUTSTANDING_TITLE_COLUMN_MIN_WIDTH = 160;
   const ORDER_ACK_LOGO_URL = 'https://res.cloudinary.com/dhlqooyuk/image/upload/v1781699668/ultimate_logo_imyxvr.png';
   const ORDER_ACK_FOOTER_URL = 'https://res.cloudinary.com/dhlqooyuk/image/upload/v1781779546/LETTERHEAD_INFO_pxmlak.png';
   const ORDER_ACK_NO_BANK_FOOTER_URL = 'https://res.cloudinary.com/dhlqooyuk/image/upload/v1781869078/LETTERHEAD_INFO_del_note_wcjsjt.png';
@@ -400,7 +399,7 @@
   let mobileTableObserver = null;
   let visualsIntersectionObserver = null;
   let visualModalOpener = null;
-  let outstandingTitleMeasureCanvas = null;
+  let outstandingMeasureCanvas = null;
   let lineItemMeasureCanvas = null;
   let lineDrag = null;
   let databaseRouteRestored = false;
@@ -1849,8 +1848,8 @@
       <tr class="db-logs-row is-${shade === 'dark' ? 'dark' : 'light'}" data-db-logs-job="${escapeAttr(sourceOrderId)}" role="link" tabindex="0" aria-label="${escapeAttr(`Open order ${identity}`)}">
         <td class="db-logs-timestamp">${escapeHtml(timestamp)}</td>
         <td class="db-logs-job-number">${escapeHtml(jobNumber)}</td>
-        <td class="db-logs-customer">${escapeHtml(customer)}</td>
-        <td class="db-logs-job-title">${escapeHtml(jobTitle)}</td>
+        <td class="db-logs-customer">${listCellText(customer)}</td>
+        <td class="db-logs-job-title">${listCellText(jobTitle)}</td>
         <td class="db-logs-owner">${escapeHtml(jobOwner)}</td>
         <td class="db-logs-update"><span class="db-logs-status" style="color:${escapeAttr(statusColor)}">${escapeHtml(statusText)}</span></td>
       </tr>
@@ -4718,6 +4717,11 @@
     els.customersBody.innerHTML = customers.map(renderDatabaseCustomerRow).join('');
   }
 
+  function listCellText(value) {
+    const text = String(value ?? '');
+    return `<span class="db-cell-text" title="${escapeAttr(text)}">${escapeHtml(text)}</span>`;
+  }
+
   function renderDatabaseCustomerRow(customer, index) {
     const customerKey = customerKeyForRecord(customer);
     const latestSourceOrderId = customer.latest_source_order_id || '';
@@ -4725,7 +4729,7 @@
     return `
       <tr class="db-customer-row" data-customer-key="${escapeAttr(customerKey)}" tabindex="0">
         <td class="db-row-selector">${index === 0 ? '&#9654;' : ''}</td>
-        <td class="db-customer-link">${escapeHtml(customer.business_name || '')}</td>
+        <td class="db-customer-link">${listCellText(customer.business_name)}</td>
         <td class="db-order-link">${
           latestSourceOrderId && latestOrderNumber
             ? `<button
@@ -4736,7 +4740,7 @@
               >${escapeHtml(latestOrderNumber)}</button>`
             : ''
         }</td>
-        <td>${escapeHtml(customer.latest_job_title || '')}</td>
+        <td>${listCellText(customer.latest_job_title)}</td>
         <td>${escapeHtml(formatDate(customer.latest_order_date, 'long'))}</td>
         <td>${escapeHtml(customer.contact_name || '')}</td>
         <td>${escapeHtml(customer.customer_code || '')}</td>
@@ -5159,7 +5163,7 @@
         <td>${escapeHtml(order.client_order_no || '')}</td>
         <td class="db-type-cell db-type-${categoryForJob(order)}">${escapeHtml(typeAbbr(order))}</td>
         <td>${escapeHtml(order.contact_name || '')}</td>
-        <td class="db-customer-job-title-cell">${escapeHtml(order.job_title || '')}</td>
+        <td class="db-customer-job-title-cell">${listCellText(order.job_title)}</td>
         <td>${escapeHtml(formatDate(order.order_date, 'long'))}</td>
         <td>${escapeHtml(formatDate(order.invoice_date || order.complete_date, 'long'))}</td>
         <td class="db-repeat-order-cell">
@@ -5209,7 +5213,7 @@
         <td class="db-order-link">${escapeHtml(designNumber.order_no || '')}</td>
         <td class="db-design-number-link">${escapeHtml(designNumber.design_ref || '')}</td>
         <td>${escapeHtml(designNumber.psg_numbers || '')}</td>
-        <td>${escapeHtml(designNumber.job_title || '')}</td>
+        <td>${listCellText(designNumber.job_title)}</td>
         <td>${escapeHtml(formatDate(designNumber.order_date, 'long'))}</td>
       </tr>
     `;
@@ -6213,9 +6217,9 @@
       <tr class="db-outstanding-row ${selected ? 'selected' : ''}" data-job-id="${escapeAttr(job.source_order_id)}" tabindex="0">
         <td class="db-row-selector">${selected ? '&#9654;' : ''}</td>
         <td class="db-order-link">${escapeHtml(job.order_no || '')}</td>
-        <td class="db-customer-link">${escapeHtml(job.customer_name || '')}</td>
+        <td class="db-customer-link">${listCellText(job.customer_name)}</td>
         <td class="db-type-cell db-type-${categoryForJob(job)}">${escapeHtml(typeAbbr(job))}</td>
-        <td>${escapeHtml(job.job_title || '')}</td>
+        <td>${listCellText(job.job_title)}</td>
         <td>${escapeHtml(formatDate(job.dashboard_status_updated_at || job.complete_date || job.updated_at_source, 'long'))}</td>
         <td>${escapeHtml(outstandingTakenByFirstName(job))}</td>
       </tr>
@@ -6369,10 +6373,10 @@
           <button class="db-control-link" type="button" data-db-stock-order-open="${escapeAttr(sourceOrderId)}">${escapeHtml(job.order_no || '')}</button>
         </td>
         <td class="db-customer-link">
-          <button class="db-control-link" type="button" data-db-stock-customer-open="${escapeAttr(customerKey)}" ${customerKey ? '' : 'disabled'}>${escapeHtml(job.customer_name || '')}</button>
+          <button class="db-control-link" type="button" data-db-stock-customer-open="${escapeAttr(customerKey)}" ${customerKey ? '' : 'disabled'}>${listCellText(job.customer_name)}</button>
         </td>
         <td class="db-type-cell db-type-${categoryForJob(job)}">${escapeHtml(typeAbbr(job))}</td>
-        <td>${escapeHtml(job.job_title || '')}</td>
+        <td>${listCellText(job.job_title)}</td>
         <td>${escapeHtml(formatNumber(lineItems.length))}</td>
         <td>${escapeHtml(formatNumber(stockOrderingQuantity(job)))}</td>
         <td class="db-stock-ralawise-cell">
@@ -7378,20 +7382,13 @@
       OUTSTANDING_TAKEN_BY_COLUMN_MIN_WIDTH,
       measuredTakenByWidth + OUTSTANDING_TAKEN_BY_CELL_EXTRA_WIDTH
     ));
-    const measuredTitleWidth = measureOutstandingTitleWidth(table, jobs);
-    const desiredTitleWidth = Math.ceil(Math.max(
-      OUTSTANDING_TITLE_COLUMN_MIN_WIDTH,
-      measuredTitleWidth + OUTSTANDING_TITLE_CELL_EXTRA_WIDTH
-    ));
-    // Split remaining space between Customer and Job title before scrolling.
+    // Keep title space independent of outlier names and let it absorb spare width.
     const otherColumns = outstandingTableFixedWidth(takenByWidth);
-    const customerWidth = Math.min(222, Math.max(150, Math.floor((frameWidth - otherColumns - 2) / 2)));
-    const fixedWidth = otherColumns + customerWidth;
-    const maxTitleWidth = frameWidth > 0
-      ? Math.max(OUTSTANDING_TITLE_COLUMN_MIN_WIDTH, frameWidth - fixedWidth - 2)
-      : desiredTitleWidth;
-    const titleWidth = Math.min(desiredTitleWidth, maxTitleWidth);
-    const tableWidth = fixedWidth + titleWidth;
+    const available = frameWidth - otherColumns - 2;
+    const customerWidth = Math.max(170, Math.min(310, Math.round(frameWidth * 0.26),
+      available - OUTSTANDING_TITLE_COLUMN_MIN_WIDTH));
+    const titleWidth = Math.max(OUTSTANDING_TITLE_COLUMN_MIN_WIDTH, available - customerWidth);
+    const tableWidth = otherColumns + customerWidth + titleWidth;
 
     table.style.setProperty('--db-outstanding-customer-width', `${customerWidth}px`);
     table.style.setProperty('--db-outstanding-taken-by-width', `${takenByWidth}px`);
@@ -7413,39 +7410,12 @@
       + (state.orderMode === 'all' ? OUTSTANDING_INVOICE_COLUMN_WIDTH : OUTSTANDING_STATUS_COLUMN_WIDTH);
   }
 
-  function measureOutstandingTitleWidth(table, jobs = []) {
-    if (!outstandingTitleMeasureCanvas) {
-      outstandingTitleMeasureCanvas = document.createElement('canvas');
-    }
-    const context = outstandingTitleMeasureCanvas.getContext('2d');
-    if (!context) return OUTSTANDING_TITLE_COLUMN_MIN_WIDTH;
-
-    const sourceCell = table.querySelector('tbody td:nth-child(6)')
-      || table.querySelector('thead th:nth-child(6)')
-      || table;
-    const style = window.getComputedStyle(sourceCell);
+  function measureOutstandingTakenByWidth(table, jobs) {
+    outstandingMeasureCanvas ||= document.createElement('canvas');
+    const context = outstandingMeasureCanvas.getContext('2d');
+    if (!context) return 0;
+    const style = window.getComputedStyle(table.querySelector('tbody td:nth-child(7)') || table);
     context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-
-    let width = context.measureText('Job title:').width;
-    for (const job of jobs) {
-      width = Math.max(width, context.measureText(String(job?.job_title || '')).width);
-    }
-    return width;
-  }
-
-  function measureOutstandingTakenByWidth(table, jobs = []) {
-    if (!outstandingTitleMeasureCanvas) {
-      outstandingTitleMeasureCanvas = document.createElement('canvas');
-    }
-    const context = outstandingTitleMeasureCanvas.getContext('2d');
-    if (!context) return OUTSTANDING_TAKEN_BY_COLUMN_MIN_WIDTH;
-
-    const sourceCell = table.querySelector('tbody td:nth-child(7)')
-      || table.querySelector('thead th:nth-child(7)')
-      || table;
-    const style = window.getComputedStyle(sourceCell);
-    context.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-
     let width = context.measureText('Taken by:').width;
     for (const job of jobs) {
       width = Math.max(width, context.measureText(outstandingTakenByFirstName(job)).width);
@@ -7514,9 +7484,9 @@
         <td class="db-row-selector">${selected ? '&#9654;' : ''}</td>
         <td class="db-order-link">${escapeHtml(job.order_no || '')}</td>
         <td class="db-invoice-number-cell">${renderInvoiceNumberCell(job)}</td>
-        <td class="db-customer-link">${escapeHtml(job.customer_name || '')}</td>
+        <td class="db-customer-link">${listCellText(job.customer_name)}</td>
         <td class="db-type-cell db-type-${categoryForJob(job)}">${escapeHtml(typeAbbr(job))}</td>
-        <td>${escapeHtml(job.job_title || '')}</td>
+        <td>${listCellText(job.job_title)}</td>
         <td>${escapeHtml(outstandingTakenByFirstName(job))}</td>
         <td>${escapeHtml(formatDate(job.order_date, 'long'))}</td>
         <td>${escapeHtml(outstandingDeliveryLabel(job))}</td>
