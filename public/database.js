@@ -568,10 +568,10 @@
     els.homeStatusUpdates?.addEventListener('keydown', handleHomeStatusUpdateKeydown);
     els.logsBody?.addEventListener('click', handleLogsRowClick);
     els.logsBody?.addEventListener('keydown', handleLogsRowKeydown);
-    els.outstandingBody.addEventListener('click', handleOutstandingRowClick);
-    els.outstandingBody.addEventListener('keydown', handleOutstandingRowKeydown);
-    els.toInvoiceBody?.addEventListener('click', handleToInvoiceRowClick);
-    els.toInvoiceBody?.addEventListener('keydown', handleToInvoiceRowKeydown);
+    els.outstandingBody.addEventListener('click', handleOrderListRowClick);
+    els.outstandingBody.addEventListener('keydown', handleOrderListRowKeydown);
+    els.toInvoiceBody?.addEventListener('click', handleOrderListRowClick);
+    els.toInvoiceBody?.addEventListener('keydown', handleOrderListRowKeydown);
     els.stockOrderingBody?.addEventListener('click', handleStockOrderingRowClick);
     els.stockOrderingBody?.addEventListener('keydown', handleStockOrderingRowKeydown);
     els.stockOrderingBody?.addEventListener('change', handleStockOrderingSelectChange);
@@ -1240,7 +1240,7 @@
     }
   }
 
-  async function handleOutstandingRowClick(event) {
+  async function handleOrderListRowClick(event) {
     const customer = event.target.closest('[data-db-open-order-customer]');
     if (customer) {
       await flushOrderAutosaves();
@@ -1259,7 +1259,7 @@
     openOrder(row.dataset.jobId, 'details');
   }
 
-  async function handleOutstandingRowKeydown(event) {
+  async function handleOrderListRowKeydown(event) {
     if (event.key !== 'Enter') return;
     if (event.target.closest('[data-db-invoice-job], [data-db-open-order-customer]')) return;
     const row = event.target.closest('tr[data-job-id]');
@@ -1279,21 +1279,6 @@
     } catch (err) {
       alert(err.message || 'Failed to load invoice');
     }
-  }
-
-  async function handleToInvoiceRowClick(event) {
-    const row = event.target.closest('tr[data-job-id]');
-    if (!row) return;
-    await flushOrderAutosaves();
-    openOrder(row.dataset.jobId, 'details');
-  }
-
-  async function handleToInvoiceRowKeydown(event) {
-    if (event.key !== 'Enter') return;
-    const row = event.target.closest('tr[data-job-id]');
-    if (!row) return;
-    await flushOrderAutosaves();
-    openOrder(row.dataset.jobId, 'details');
   }
 
   function handleOutstandingScroll() {
@@ -6223,7 +6208,7 @@
       <tr class="db-outstanding-row ${selected ? 'selected' : ''}" data-job-id="${escapeAttr(job.source_order_id)}" tabindex="0">
         <td class="db-row-selector">${selected ? '&#9654;' : ''}</td>
         <td class="db-order-link">${escapeHtml(job.order_no || '')}</td>
-        <td class="db-customer-link">${listCellText(job.customer_name)}</td>
+        <td class="db-customer-link">${renderOrderListCustomer(job)}</td>
         <td class="db-type-cell db-type-${categoryForJob(job)}">${escapeHtml(typeAbbr(job))}</td>
         <td>${listCellText(job.job_title)}</td>
         <td>${escapeHtml(formatDate(job.dashboard_status_updated_at || job.complete_date || job.updated_at_source, 'long'))}</td>
@@ -7482,11 +7467,20 @@
     return Number(b.order_no || 0) - Number(a.order_no || 0);
   }
 
+  function renderOrderListCustomer(job) {
+    const name = listCellText(job.customer_name);
+    if (!job.customer_name) return name;
+    const key = customerKeyForRecord({
+      customer_key: job.customer_key,
+      customer_id: job.customer_id,
+      business_name: job.customer_name,
+    });
+    return key
+      ? `<button type="button" data-db-open-order-customer="${escapeAttr(key)}">${name}</button>`
+      : name;
+  }
+
   function renderOutstandingRow(job) {
-    const customerKey = state.orderMode === 'open' && job.customer_name
-      ? customerKeyForRecord({ customer_key: job.customer_key, customer_id: job.customer_id, business_name: job.customer_name })
-      : '';
-    const customerName = listCellText(job.customer_name);
     const selected = state.selectedJob && Number(state.selectedJob.source_order_id) === Number(job.source_order_id);
     const statusLabel = outstandingDashboardStatusLabel(job);
     const statusCompleted = state.orderMode !== 'all'
@@ -7496,9 +7490,7 @@
         <td class="db-row-selector">${selected ? '&#9654;' : ''}</td>
         <td class="db-order-link">${escapeHtml(job.order_no || '')}</td>
         <td class="db-invoice-number-cell">${renderInvoiceNumberCell(job)}</td>
-        <td class="db-customer-link">${customerKey
-          ? `<button type="button" data-db-open-order-customer="${escapeAttr(customerKey)}">${customerName}</button>`
-          : customerName}</td>
+        <td class="db-customer-link">${renderOrderListCustomer(job)}</td>
         <td class="db-type-cell db-type-${categoryForJob(job)}">${escapeHtml(typeAbbr(job))}</td>
         <td>${listCellText(job.job_title)}</td>
         <td>${escapeHtml(outstandingTakenByFirstName(job))}</td>
