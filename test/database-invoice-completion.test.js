@@ -184,7 +184,7 @@ test('order info exposes a separate pre-completion invoice action', () => {
 
   assert.match(
     html,
-    /data-db-document="invoice">Invoice<\/button>\s*<button[^>]+data-db-pre-completion-invoice="true">Pre-Completion<br>Invoice<\/button>/
+    /data-db-document="invoice">Invoice<\/button>\s*<button[^>]+data-db-pre-completion-invoice="true">Pre-Comp<br>Invoice<\/button>/
   );
   assert.match(database, /openDatabaseDocument\('invoice', \{ preCompletionInvoice: true \}\)/);
   assert.match(database, /payload\.pre_completion_invoice = true/);

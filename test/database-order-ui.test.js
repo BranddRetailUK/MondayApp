@@ -368,18 +368,22 @@ test('empty Files routes fall back to visible Visuals and populated Files routes
 });
 
 
-test('desktop database fits available width and clears scaling for mobile layouts', () => {
-  const style = { removeProperty(key) { delete this[key]; } };
-  let mobile = false;
-  const els = { root: { style }, databaseTab: { clientWidth: 784 } };
-  const context = vm.createContext({ els, isDatabaseTopLevelActive: () => true, isDatabaseMobileLayout: () => mobile });
-  vm.runInContext(section('  function fitDatabaseShellToViewport()', '  function handleDatabaseViewportResize()'), context);
-  context.fitDatabaseShellToViewport();
-  assert.equal(Number(style.zoom), 760 / 1203);
-  els.databaseTab.clientWidth = 1600;
-  context.fitDatabaseShellToViewport();
-  assert.equal(style.zoom, '1');
-  mobile = true;
-  context.fitDatabaseShellToViewport();
-  assert.equal(style.zoom, undefined);
+test('database viewport resizing updates order columns and preserves document preview fitting', () => {
+  const state = { activeView: 'outstanding' };
+  let layoutCalls = 0;
+  let previewCalls = 0;
+  const context = vm.createContext({
+    state,
+    databaseProofResizeFrame: 0,
+    isDatabaseTopLevelActive: () => true,
+    scheduleOutstandingTableLayout: () => { layoutCalls++; },
+    fitDatabaseDocumentPreviewToViewport: () => { previewCalls++; },
+    window: { requestAnimationFrame: () => 0 },
+  });
+  vm.runInContext(section('  function handleDatabaseViewportResize()', '\n  function '), context);
+  context.handleDatabaseViewportResize();
+  state.activeView = 'order';
+  context.handleDatabaseViewportResize();
+  assert.equal(layoutCalls, 1);
+  assert.equal(previewCalls, 2);
 });

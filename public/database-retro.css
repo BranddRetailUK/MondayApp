@@ -1,7 +1,6 @@
 /*
  * DATABASE / modern workstation theme.
- * Presentation only: retain every legacy dimension, position and breakpoint.
- * Borders keep their original widths; shadows provide the new bevels.
+ * Colour and layout for the shared Database workspace.
  */
 #tab-database {
   --db-ink: #243c49;
@@ -14,19 +13,12 @@
   --db-bevel: inset 1px 1px 0 #ffffffd9, inset -1px -1px 0 #637f8a40;
 }
 #tab-database.db-legacy-tab {
-  background: radial-gradient(ellipse at 50% 20%, #d2e4e7, #adc7d0);
+  background: #cfdee2;
   color: var(--db-ink);
 }
 #tab-database .db-legacy-app {
   background: transparent;
   color: var(--db-ink);
-}
-#tab-database .db-legacy-stage {
-  border-color: #78939f;
-  background: #cfdee2;
-  background-image: linear-gradient(135deg, #ffffff24, transparent 60%);
-  box-shadow: var(--db-bevel), 0 12px 32px #28465324;
-  border-radius: 0 0 5px 5px;
 }
 #tab-database .db-view {
   color: var(--db-ink);
@@ -141,6 +133,19 @@
   font-variant-numeric: tabular-nums;
 }
 #tab-database .db-legacy-table :is(th, td) { border-color: #b9c9cd; }
+#tab-database .db-legacy-table tbody td:not(.db-dashboard-status-cell),
+#tab-database .db-report-mini-table tbody td,
+#tab-database .db-status-update-connector {
+  font-weight: 600;
+}
+/* Match the list weight throughout record views, including native controls. */
+#tab-database :is(.db-order-view, .db-customer-view, .db-customers-view,
+  .db-new-order-view, .db-new-contact-view),
+#tab-database :is(.db-order-view, .db-customer-view, .db-customers-view,
+  .db-new-order-view, .db-new-contact-view) :is(label, input, select, textarea, option, td, span),
+#tab-database :is(button, [role="button"]) {
+  font-weight: 600;
+}
 /* Fill the list frame; give spare space to the job title column. */
 #tab-database #db-outstanding-table:not(.db-all-orders-mode) {
   width: max(100%, var(--db-outstanding-table-width, 100%));
@@ -386,15 +391,6 @@
   color: #fff;
 }
 
-#db-home-view > .db-home-logo {
-  position: absolute;
-  left: 50%;
-  top: 60px;
-  width: 297px;
-  height: auto;
-  transform: translateX(-50%);
-  object-fit: contain;
-}
 @media (max-width:720px), (max-width:960px) and (max-height:520px) {
   #db-home-view > .db-home-logo,
   #db-home-view > .db-home-logs-toggle,
@@ -556,4 +552,235 @@ body:has(#tab-database.active) .proof-link-dialog a { color: #245f7a; }
 body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warning) :is(button,input,a):focus-visible {
   outline: 2px solid #276c8c;
   outline-offset: 2px;
+}
+
+@media (min-width: 961px), (min-width: 721px) and (min-height: 521px) {
+  .main-content:has(> #tab-database.active) {
+    padding: 0;
+  }
+
+  #tab-database .db-legacy-app {
+    --db-page-gutter: clamp(16px, 2vw, 32px);
+    padding: 0 var(--db-page-gutter) var(--db-page-gutter);
+    container-type: inline-size;
+  }
+
+  #tab-database .db-stage-nav {
+    position: sticky;
+    top: 0;
+    padding-top: 20px;
+    z-index: 20;
+    border-bottom: 1px solid var(--db-edge);
+    background: #cfdee2;
+  }
+
+  #tab-database .db-main-tab {
+    height: 36px;
+    font-size: 14.4px;
+  }
+
+  #tab-database .db-view {
+    min-width: 0;
+    min-height: 0;
+  }
+
+  /* Keep the original Home composition centred. Only Home scales. */
+  .db-legacy-stage.db-view-home {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100dvh - 60px - var(--db-page-gutter));
+  }
+
+  #db-home-view.active {
+    flex: none;
+    width: 1000px;
+    height: 540px;
+    margin: auto;
+    zoom: min(1.2, tan(atan2(100cqw, 1000px)));
+  }
+
+  #db-home-view .db-menu-left { left: 75px; }
+  #db-home-view .db-menu-right { right: 75px; }
+
+  #db-home-view > .db-home-logo {
+    position: absolute;
+    left: 50%;
+    top: 16px;
+    width: 297px;
+    height: auto;
+    transform: translateX(-50%);
+  }
+
+  #db-home-view > :not(.db-home-logo) {
+    transform: translateY(60px);
+  }
+
+  #db-outstanding-view.active {
+    display: flex;
+    flex-direction: column;
+    height: max(460px, calc(100dvh - 117px));
+    padding: 12px 0 0;
+  }
+
+  #db-outstanding-view .db-outstanding-table-frame {
+    flex: 1 1 auto;
+    min-height: 260px;
+  }
+
+  #db-outstanding-table,
+  #db-to-invoice-table,
+  #db-outstanding-view .db-toolbar-button,
+  #db-outstanding-view .db-order-search input {
+    font-size: 14px;
+  }
+
+  :is(#db-outstanding-table, #db-to-invoice-table) :is(th, td):not(.db-row-selector, .db-dashboard-status-cell) {
+    padding: 4px 7px;
+    height: 28px;
+    line-height: 19px;
+  }
+
+  #tab-database #db-to-invoice-table :is(th, td) {
+    font-weight: 700;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #db-to-invoice-table th:nth-child(2) { width: 86px; }
+  #db-to-invoice-table th:nth-child(3) { width: 25%; }
+  #db-to-invoice-table th:nth-child(4) { width: 54px; }
+  #db-to-invoice-table th:nth-child(6) { width: 116px; }
+  #db-to-invoice-table th:nth-child(7) { width: 110px; }
+
+  #db-outstanding-table .db-dashboard-status-label {
+    padding: 4px 8px;
+    line-height: 19px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #db-outstanding-table tbody td:nth-child(4),
+  #db-outstanding-table tbody td:nth-child(6) {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #db-outstanding-view .db-outstanding-controls {
+    flex-shrink: 0;
+    height: auto;
+    min-height: 58px;
+    flex-wrap: wrap;
+    padding-block: 8px;
+  }
+
+  #db-outstanding-view .db-filter-buttons {
+    flex-wrap: wrap;
+  }
+
+  #tab-database :is(.db-customers-view, .db-stock-ordering-view, .db-to-invoice-view,
+    .db-users-view, .db-styles-view, .db-dtf-admin-view, .db-logs-view, .db-reports-view,
+    .db-visuals-view, .db-order-view, .db-customer-view) {
+    padding: 14px 0 0;
+  }
+
+  #tab-database :is(.db-logs-view, .db-reports-view, .db-visuals-view) {
+    height: auto;
+    overflow: visible;
+  }
+
+  #tab-database :is(.db-logs-table-frame, .db-customers-table-frame, .db-to-invoice-table-frame,
+    .db-stock-ordering-table-frame, .db-visuals-scroll) {
+    height: max(310px, calc(100dvh - 185px));
+  }
+
+  #tab-database .db-visuals-grid {
+    grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+  }
+
+  #tab-database .db-reports-toolbar,
+  #tab-database .db-reports-toolbar-controls,
+  #tab-database .db-report-compare-toolbar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 42px;
+  }
+
+  #tab-database :is(.db-stock-ordering-actions, .db-customers-toolbar, .db-styles-toolbar) {
+    height: auto;
+    min-height: 38px;
+    flex-wrap: wrap;
+  }
+
+  #tab-database .db-styles-view {
+    overflow-x: auto;
+  }
+
+  #tab-database .db-styles-layout {
+    min-width: 800px;
+    grid-template-columns: minmax(275px, 4fr) minmax(0, 6fr);
+  }
+
+  #tab-database :is(.db-order-view, .db-customer-view) {
+    overflow-x: auto;
+  }
+
+  #tab-database :is(.db-order-view, .db-customer-view) > * {
+    min-width: 980px;
+  }
+
+  #tab-database .db-details-layout {
+    display: grid;
+    grid-template-columns: minmax(464px, 1fr) minmax(0, 1fr);
+    grid-template-rows: 72px auto;
+    gap: 14px;
+    align-items: start;
+  }
+
+  #tab-database .db-details-layout > .db-detail-box {
+    position: static;
+    width: auto;
+    min-width: 0;
+  }
+
+  #tab-database .db-customer-box {
+    grid-row: 1 / 3;
+  }
+
+  #tab-database .db-customer-box .db-form-row {
+    grid-template-columns: 110px minmax(0, 1fr);
+  }
+
+  #tab-database .db-order-label-large {
+    flex-basis: 114px;
+  }
+
+  #tab-database .db-doc-button {
+    flex-basis: 60px;
+  }
+
+  #tab-database .db-pre-completion-invoice-button {
+    flex-basis: 76px;
+  }
+
+  #tab-database .db-order-header:has(.has-no-invoice-close) {
+    min-width: 1040px;
+  }
+
+  #tab-database .db-order-title-area {
+    width: calc(100% - 396px);
+  }
+
+  #tab-database .db-customer-title-area {
+    width: calc(100% - 372px);
+  }
+
+  #tab-database :is(.db-order-title-area, .db-customer-title-area) .db-title-input {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  #db-order-proof-panel.active,
+  #db-order-files-panel.active {
+    height: max(524px, calc(100dvh - 245px));
+  }
 }

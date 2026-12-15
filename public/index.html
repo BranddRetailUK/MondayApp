@@ -6,7 +6,7 @@
   <title>Ultimate Hub · Dashboard</title>
   <link rel="icon" type="image/png" href="https://res.cloudinary.com/brandduk/image/upload/v1784184878/UPC_FAV_xeevye.png" media="(prefers-color-scheme: light)">
   <link rel="icon" type="image/png" href="https://res.cloudinary.com/brandduk/image/upload/v1783932861/UPC_FAV_all5bl.png" media="(prefers-color-scheme: dark)">
-  <link rel="stylesheet" href="styles.css?v=stock-matching-layout">
+  <link rel="stylesheet" href="styles.css?v=fb17a6e984ff">
   <link rel="stylesheet" href="design-folders.css">
   <link rel="stylesheet" href="database-reports.css">
   <link rel="stylesheet" href="dashboard-visual-removal.css">
@@ -37,11 +37,11 @@
   <script src="script.js" defer></script>
   <script src="print-exports.js" defer></script>
   <link rel="stylesheet" href="print-exports.css">
-  <link rel="stylesheet" href="database-retro.css">
+  <link rel="stylesheet" href="database-retro.css?v=abe3ba5c2f00">
   <script src="product-size-order.js" defer></script>
   <script src="database-reports.js" defer></script>
   <script src="proof-links.js" defer></script>
-  <script src="database.js?v=stock-matching-layout" defer></script>
+  <script src="database.js?v=77649e2fc480" defer></script>
   <script src="dtf-layout.js" defer></script>
   <script src="dtf-uploader.js" defer></script>
   <script src="proof-display.js" defer></script>
@@ -52,7 +52,7 @@
   <meta name="theme-color" content="#191d24">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <link rel="stylesheet" href="/hub-mobile.css">
+  <link rel="stylesheet" href="/hub-mobile.css?v=c4ed13515748">
   <script src="/hub-mobile.js?v=250dfb26a2e8" defer></script>
 </head>
 <body class="dashboard-only hub-auth-pending">
@@ -298,13 +298,8 @@
       <!-- DATABASE -->
       <section id="tab-database" class="tab-content db-legacy-tab">
         <div id="db-legacy-app" class="db-legacy-app">
-          <nav class="db-history-nav" aria-label="Database navigation history">
-            <button id="db-history-back" type="button" aria-label="Back" title="Back" disabled>←</button>
-            <button id="db-history-forward" type="button" aria-label="Forward" title="Forward" disabled>→</button>
-          </nav>
           <div class="db-legacy-stage">
             <div class="db-stage-nav">
-
               <div class="db-main-tabs" role="tablist" aria-label="Database sections">
                 <button class="db-main-tab active" type="button" data-db-go="home">Home</button>
                 <button class="db-main-tab" type="button" data-db-go="outstanding">Open Orders</button>
@@ -363,7 +358,6 @@
               <div class="db-menu-column db-menu-right">
                 <button class="db-raised-button db-blue-link" type="button" data-db-action="users" disabled>Users</button>
                 <button class="db-raised-button db-blue-link" type="button" data-db-action="dtf-admin">Lami DTF</button>
-                <a class="db-raised-button db-blue-link" href="/?tab=hamper-orders">Hamper Orders</a>
                 <button class="db-raised-button db-blue-link" type="button" data-db-action="visuals">Visuals</button>
                 <button class="db-raised-button db-blue-link" type="button" data-db-action="logs">Logs</button>
                 <button class="db-raised-button db-blue-link" type="button" data-db-action="reports" disabled>Reports</button>
@@ -1146,7 +1140,7 @@
                       <button class="db-doc-button" type="button" data-db-document="order-ack">Order<br>Ack.</button>
                       <button class="db-doc-button" type="button" data-db-document="delivery-note">Delivery<br>Note</button>
                       <button class="db-doc-button" type="button" data-db-document="invoice">Invoice</button>
-                      <button class="db-doc-button db-pre-completion-invoice-button" type="button" data-db-pre-completion-invoice="true">Pre-Completion<br>Invoice</button>
+                      <button class="db-doc-button db-pre-completion-invoice-button" type="button" data-db-pre-completion-invoice="true">Pre-Comp<br>Invoice</button>
                       <button class="db-doc-button" type="button" data-db-document="pro-forma">Pro-<br>Forma</button>
                       <button class="db-doc-button" type="button" data-db-no-invoice-close="true" hidden>Close<br>Order</button>
                     </div>
@@ -1184,7 +1178,10 @@
               >
             </section>
           </div>
-
+          <nav class="db-history-nav" aria-label="Database navigation history">
+            <button id="db-history-back" type="button" aria-label="Back" title="Back" disabled>←</button>
+            <button id="db-history-forward" type="button" aria-label="Forward" title="Forward" disabled>→</button>
+          </nav>
         </div>
       </section>
 

@@ -56,19 +56,19 @@
   const DATABASE_CUSTOMER_TABS = new Set(['orders', 'contacts', 'addresses', 'quotations', 'design-numbers']);
   const OUTSTANDING_TABLE_COLUMN_COUNT = 9;
   const OUTSTANDING_ALL_TABLE_COLUMN_COUNT = 9;
-  const OUTSTANDING_INVOICE_COLUMN_WIDTH = 98;
+  const OUTSTANDING_INVOICE_COLUMN_WIDTH = 132;
   const TO_INVOICE_TABLE_COLUMN_COUNT = 7;
   const STYLE_TABLE_COLUMN_COUNT = 5;
   const STYLE_PAGE_LIMIT = 50;
   const STYLE_SEARCH_DELAY = 180;
-  const OUTSTANDING_STATUS_COLUMN_WIDTH = 128;
-  const OUTSTANDING_TAKEN_BY_COLUMN_MIN_WIDTH = 54;
-  const OUTSTANDING_TAKEN_BY_CELL_EXTRA_WIDTH = 12;
-  const OUTSTANDING_TABLE_FIXED_BASE_WIDTH = 19 + 68 + 198 + 36 + 88 + 82;
+  const OUTSTANDING_STATUS_COLUMN_WIDTH = 192;
+  const OUTSTANDING_TAKEN_BY_COLUMN_MIN_WIDTH = 86;
+  const OUTSTANDING_TAKEN_BY_CELL_EXTRA_WIDTH = 18;
+  const OUTSTANDING_TABLE_FIXED_BASE_WIDTH = 19 + 86 + 52 + 106 + 106;
   const STOCK_ORDERING_TABLE_COLUMN_COUNT = 9;
   const STOCK_ORDERED_STATUS_LABEL = 'STOCK ORDERED';
-  const OUTSTANDING_TITLE_COLUMN_MIN_WIDTH = 170;
-  const OUTSTANDING_TITLE_CELL_EXTRA_WIDTH = 12;
+  const OUTSTANDING_TITLE_COLUMN_MIN_WIDTH = 120;
+  const OUTSTANDING_TITLE_CELL_EXTRA_WIDTH = 18;
   const ORDER_ACK_LOGO_URL = 'https://res.cloudinary.com/dhlqooyuk/image/upload/v1781699668/ultimate_logo_imyxvr.png';
   const ORDER_ACK_FOOTER_URL = 'https://res.cloudinary.com/dhlqooyuk/image/upload/v1781779546/LETTERHEAD_INFO_pxmlak.png';
   const ORDER_ACK_NO_BANK_FOOTER_URL = 'https://res.cloudinary.com/dhlqooyuk/image/upload/v1781869078/LETTERHEAD_INFO_del_note_wcjsjt.png';
@@ -696,9 +696,6 @@
     document.addEventListener('keydown', handleOrderAckKeydown);
     window.addEventListener('scroll', handleDatabasePageScroll, { passive: true });
     window.addEventListener('resize', handleDatabaseViewportResize);
-    if (typeof ResizeObserver !== 'undefined' && els.databaseTab) {
-      new ResizeObserver(fitDatabaseShellToViewport).observe(els.databaseTab);
-    }
     window.addEventListener('pagehide', () => flushOrderAutosaves({ keepalive: true }));
     window.addEventListener('beforeunload', () => flushOrderAutosaves({ keepalive: true }));
     document.querySelectorAll('.nav-tabs li').forEach((tab) => {
@@ -839,18 +836,10 @@
     if (state.activeView === 'visuals') handleDatabaseVisualsScroll();
   }
 
-  function fitDatabaseShellToViewport() {
-    if (!els.root || !els.databaseTab || !isDatabaseTopLevelActive()) return;
-    if (isDatabaseMobileLayout()) {
-      els.root.style.removeProperty('zoom');
-      return;
-    }
-    const available = Math.max(1, els.databaseTab.clientWidth - 24);
-    els.root.style.zoom = String(Math.min(1, available / 1203));
-  }
-
   function handleDatabaseViewportResize() {
-    fitDatabaseShellToViewport();
+    if (state.activeView === 'outstanding' && isDatabaseTopLevelActive()) {
+      scheduleOutstandingTableLayout();
+    }
     fitDatabaseDocumentPreviewToViewport();
     if (databaseProofResizeFrame) window.cancelAnimationFrame(databaseProofResizeFrame);
     databaseProofResizeFrame = window.requestAnimationFrame(() => {
@@ -7376,6 +7365,7 @@
     const table = els.outstandingTable;
     if (!table) return;
     if (isDatabaseMobileLayout()) {
+      table.style.removeProperty('--db-outstanding-customer-width');
       table.style.removeProperty('--db-outstanding-taken-by-width');
       table.style.removeProperty('--db-outstanding-title-width');
       table.style.removeProperty('--db-outstanding-table-width');
@@ -7393,16 +7383,20 @@
       OUTSTANDING_TITLE_COLUMN_MIN_WIDTH,
       measuredTitleWidth + OUTSTANDING_TITLE_CELL_EXTRA_WIDTH
     ));
-    const fixedWidth = outstandingTableFixedWidth(takenByWidth);
-    const maxTitleWidth = frameWidth > fixedWidth
+    // Split remaining space between Customer and Job title before scrolling.
+    const otherColumns = outstandingTableFixedWidth(takenByWidth);
+    const customerWidth = Math.min(222, Math.max(150, Math.floor((frameWidth - otherColumns - 2) / 2)));
+    const fixedWidth = otherColumns + customerWidth;
+    const maxTitleWidth = frameWidth > 0
       ? Math.max(OUTSTANDING_TITLE_COLUMN_MIN_WIDTH, frameWidth - fixedWidth - 2)
       : desiredTitleWidth;
     const titleWidth = Math.min(desiredTitleWidth, maxTitleWidth);
     const tableWidth = fixedWidth + titleWidth;
 
+    table.style.setProperty('--db-outstanding-customer-width', `${customerWidth}px`);
     table.style.setProperty('--db-outstanding-taken-by-width', `${takenByWidth}px`);
     table.style.setProperty('--db-outstanding-title-width', `${titleWidth}px`);
-    table.style.setProperty('--db-outstanding-table-width', `${tableWidth}px`);
+    table.style.setProperty('--db-outstanding-table-width', `max(100%, ${tableWidth}px)`);
   }
 
   function syncOutstandingTableMode() {
@@ -13770,7 +13764,6 @@
       tab.classList.toggle('active', active);
     });
     syncOrderItemsExpansion();
-    fitDatabaseShellToViewport();
     if (name === 'reports' && previousView !== name && els.databaseTab) {
       els.databaseTab.scrollTop = 0;
     }

@@ -76,10 +76,9 @@ app.get('/api/database/reports', (_req, res) => {
   });
 });
 app.use('/api', (_req, res) => res.status(404).json({ error: 'This local preview supports DATABASE browsing only.' }));
-app.get(['/', '/index.html'], (req, res) => {
-  let html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-  html = html.replace('<title>Ultimate Hub · Dashboard</title>', '<title>DATABASE · Local design review · Sample data</title>');
-  if (req.query.original === '1') html = html.replace('  <link rel="stylesheet" href="database-retro.css">\n', '').replace(/^\s*<img class="db-home-logo"[^>]+>\n/m, '');
+app.get(['/', '/index.html'], (_req, res) => {
+  const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8')
+    .replace('<title>Ultimate Hub · Dashboard</title>', '<title>DATABASE · Local design review · Sample data</title>');
   res.type('html').send(html);
 });
 app.get('/vendor/pdf-lib.min.js', (_req, res) => res.sendFile(require.resolve('pdf-lib/dist/pdf-lib.min.js')));
