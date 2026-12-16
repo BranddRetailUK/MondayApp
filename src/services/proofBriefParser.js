@@ -1,4 +1,4 @@
-const PROOF_MODEL = process.env.OPENAI_PROOF_MODEL || 'gpt-5-mini';
+const PROOF_MODEL = process.env.OPENAI_PROOF_MODEL || 'gpt-5.4-mini';
 
 const decorationSchema = {
   type: 'object',
@@ -130,6 +130,9 @@ async function parseProofBrief(body, { fetchImpl = fetch, apiKey = process.env.O
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
+      if (response.status === 404 && payload?.error?.code === 'model_not_found') {
+        throw new Error('The proof reader is unavailable. Ask an administrator to check the configured OpenAI model.');
+      }
       if (response.status === 401 || response.status === 403) {
         throw new Error('The proof AI service could not authenticate. Ask an administrator to check its server configuration.');
       }

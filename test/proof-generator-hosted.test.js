@@ -151,12 +151,23 @@ test('readiness reports unavailable without exposing secrets', async () => {
   });
 });
 
+test('unavailable proof model gives configuration guidance without provider details', async () => {
+  await assert.rejects(parseProofBrief({ requestText: 'Sample print' }, {
+    apiKey: 'test-only-key',
+    fetchImpl: async () => ({
+      ok: false, status: 404,
+      json: async () => ({ error: { code: 'model_not_found', message: 'private details' } }),
+    }),
+  }), { message: 'The proof reader is unavailable. Ask an administrator to check the configured OpenAI model.' });
+});
+
 test('hosted AI uses structured output and does not send uploaded file bytes', async () => {
   await parseProofBrief({ requestText: 'RX350 Navy, logo left breast 100 mm', artworks: [{ id: 'logo', fileName: 'logo.png', buffer: 'PRIVATE_FILE_BYTES' }] }, {
     apiKey: 'test-only-key',
     fetchImpl: async (url, options) => {
       assert.equal(url, 'https://api.openai.com/v1/responses');
       const body = JSON.parse(options.body);
+      assert.equal(body.model, process.env.OPENAI_PROOF_MODEL || 'gpt-5.4-mini');
       assert.equal(body.store, false); assert.equal(body.text.format.strict, true);
       assert.equal(options.body.includes('PRIVATE_FILE_BYTES'), false);
       return { ok: true, json: async () => ({ output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify({ products: [], questions: [] }) }] }] }) };
