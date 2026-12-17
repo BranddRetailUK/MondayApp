@@ -41,15 +41,20 @@ function createRouter({ fetchImpl = fetch, env = process.env } = {}) {
     }
   };
 
-  router.get('/', handle(async (_req, res) => {
-    const response = await requestGoodGame(QUEUE_PATH);
+  router.get('/', handle(async (req, res) => {
+    const completed = req.query.view === 'completed';
+    const offset = req.query.offset ?? '0';
+    if (completed && (typeof offset !== 'string' || !/^\d{1,9}$/.test(offset))) {
+      return res.status(400).json({ error: 'Invalid history offset.' });
+    }
+    const response = await requestGoodGame(completed ? QUEUE_PATH + '?view=completed&offset=' + offset : QUEUE_PATH);
     if (!response.ok) {
       await response.body?.cancel();
       throw new Error('Queue unavailable');
     }
-    const { rows } = await response.json();
-    if (!Array.isArray(rows)) throw new Error('Invalid queue response');
-    return res.json({ rows });
+    const { rows, hasMore } = await response.json();
+    if (!Array.isArray(rows) || (completed && typeof hasMore !== 'boolean')) throw new Error('Invalid queue response');
+    return res.json(completed ? { rows, hasMore } : { rows });
   }));
 
   router.post('/files', (req, res, next) => {
@@ -87,6 +92,7 @@ function createRouter({ fetchImpl = fetch, env = process.env } = {}) {
         typeof lineId !== 'string' || !lineId || lineId.length > 256) return res.sendStatus(404);
 
     const query = new URLSearchParams({ orderKey, lineId });
+    if (req.query.view === 'completed') query.set('view', 'completed');
     const isPdf = format === 'pdf';
     const download = !isPdf || req.query.download === '1';
     if (isPdf && download) query.set('download', '1');

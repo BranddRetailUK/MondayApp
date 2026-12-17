@@ -46,6 +46,7 @@ test('only Production and Lubos can read jobs, download files and upload PXF or 
             'Content-Disposition': 'attachment; filename="sample.' + extension + '"', 'Content-Length': String(bytes.length) } })
           : new Response(null, { status: 404 });
       }
+      if (url.searchParams.get('view') === 'completed') return Response.json({ rows: [], hasMore: true });
       return Response.json({ rows });
     },
   }));
@@ -67,6 +68,15 @@ test('only Production and Lubos can read jobs, download files and upload PXF or 
     ]) assert.equal((await fetch(url, { headers })).status, 403);
   }
   assert.deepEqual(calls, []);
+  const history = queue + '?view=completed&offset=100';
+  assert.equal((await fetch(history)).status, 401);
+  assert.equal((await fetch(history + '&offset=0', { headers: production })).status, 400);
+  assert.deepEqual(await (await fetch(history, { headers: production })).json(), { rows: [], hasMore: true });
+  assert.equal(calls.at(-1).search, '?view=completed&offset=100');
+  for (const path of [download, source, runsheet + '&download=1']) {
+    assert.equal((await fetch(path + '&view=completed', { headers: lubos })).status, 200);
+    assert.equal(calls.at(-1).searchParams.get('view'), 'completed');
+  }
   for (const headers of [production, lubos]) {
     const response = await fetch(queue, { headers });
     assert.equal(response.headers.get('cache-control'), 'private, no-store');

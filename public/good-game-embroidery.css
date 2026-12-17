@@ -109,3 +109,14 @@
 .gg-embroidery-uploads select { min-height: 34px; }
 .gg-embroidery-uploads [role=status] { font-size: .8rem; overflow-wrap: anywhere; }
 .gg-embroidery-uploads [role=status]:empty { display: none; }
+
+.gg-embroidery-history { margin-top: 24px; border-top: 1px solid #8886; }
+.gg-embroidery-history summary {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 16px 0; font-size: 1.2rem; font-weight: 700; cursor: pointer;
+}
+.gg-embroidery-history summary::-webkit-details-marker { display: none; }
+.gg-embroidery-history summary::after { content: '+'; }
+.gg-embroidery-history[open] summary::after { content: '−'; }
+.gg-embroidery-history [role=status] { flex: 1; text-align: center; font-size: .9rem; }
+.gg-embroidery-history button:disabled { opacity: .55; cursor: default; }

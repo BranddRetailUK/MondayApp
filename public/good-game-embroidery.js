@@ -190,7 +190,7 @@
     }
   }
 
-  function renderCard(order, line, saved) {
+  function renderCard(order, line, saved, completed = false) {
     const card = element('article', 'gg-embroidery-card');
     const missing = line.placements.length > 1
       ? line.placements.filter(placement => !line.files.some(file => file.placement === placement))
@@ -225,6 +225,7 @@
 
     const actions = element('div', 'gg-embroidery-actions');
     const query = new URLSearchParams({ orderKey: order.orderKey, lineId: line.lineId });
+    if (completed) query.set('view', 'completed');
     const runsheets = line.runsheets || [];
     const viewRunsheet = element('button', 'gg-embroidery-download gg-embroidery-runsheet', 'View Runsheet');
     viewRunsheet.type = 'button';
@@ -234,7 +235,7 @@
     const heading = element('div', 'gg-embroidery-card-heading');
     heading.append(orderNumber);
     card.append(heading, summary, previews, actions);
-    if (order.attachmentAllowed) {
+    if (!completed && order.attachmentAllowed) {
       const uploads = uploadControls(order, line);
       if (saved?.orderKey === order.orderKey && saved.lineId === line.lineId) {
         uploads.querySelector('[role=status]').textContent = saved.message;
@@ -250,9 +251,46 @@
     return card;
   }
 
+  const historyPanel = page.querySelector('.gg-embroidery-history');
+  const historyGrid = historyPanel.querySelector('.gg-embroidery-grid');
+  const historyStatus = historyPanel.querySelector('[role=status]');
+  const newer = historyPanel.querySelector('[data-newer]');
+  const older = historyPanel.querySelector('[data-older]');
+  let offset = 0;
+  let historyRequest = 0;
+
+  async function loadHistory(next = offset) {
+    const request = ++historyRequest;
+    newer.disabled = older.disabled = true;
+    historyStatus.textContent = 'Loading completed jobs…';
+    historyGrid.replaceChildren();
+    try {
+      const response = await fetch(apiPath + '?view=completed&offset=' + next, { cache: 'no-store' });
+      if (!response.ok) throw new Error('History unavailable');
+      const { rows, hasMore } = await response.json();
+      if (request !== historyRequest) return;
+      const cards = rows.flatMap(order => order.embroidery.map(line => renderCard(order, line, null, true)));
+      historyGrid.replaceChildren(...cards);
+      offset = next;
+      older.disabled = !hasMore;
+      newer.disabled = offset === 0;
+      historyStatus.textContent = 'Page ' + (offset / 100 + 1) + ' · ' +
+        (cards.length ? cards.length + (cards.length === 1 ? ' job' : ' jobs') : 'No embroidery jobs on this page');
+    } catch {
+      if (request === historyRequest) historyStatus.textContent = 'Could not load completed jobs. Select Refresh to retry.';
+    }
+  }
+
+  historyPanel.addEventListener('toggle', () => {
+    if (historyPanel.open) loadHistory();
+  });
+  newer.addEventListener('click', () => loadHistory(offset - 100));
+  older.addEventListener('click', () => loadHistory(offset + 100));
+
   async function load(saved) {
     if (loading) return;
     loading = true;
+    if (historyPanel.open) loadHistory();
     refresh.disabled = true;
     setUploadBusy(true);
     status.textContent = grid.childElementCount ? 'Refreshing embroidery jobs…' : 'Loading embroidery jobs…';

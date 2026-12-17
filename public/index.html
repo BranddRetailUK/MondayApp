@@ -24,8 +24,8 @@
   <script src="email-campaigns.js" defer></script>
   <link rel="stylesheet" href="customers.css">
   <script src="customers.js" defer></script>
-  <link rel="stylesheet" href="good-game-embroidery.css?v=20261215-replace">
-  <script src="good-game-embroidery.js?v=20261215-replace" defer></script>
+  <link rel="stylesheet" href="good-game-embroidery.css?v=20261217-history">
+  <script src="good-game-embroidery.js?v=20261217-history" defer></script>
   <link rel="stylesheet" href="site-analytics.css?v=d90361ba9269">
   <script src="site-analytics.js?v=2df64a8afd9a" defer></script>
   <link rel="stylesheet" href="insights.css">
@@ -124,6 +124,15 @@
           </header>
           <p role="status" hidden></p>
           <div class="gg-embroidery-grid"></div>
+          <details class="gg-embroidery-history">
+            <summary>Completed</summary>
+            <div class="gg-embroidery-heading">
+              <button type="button" class="btn" data-newer disabled>Newer</button>
+              <span role="status"></span>
+              <button type="button" class="btn" data-older disabled>Older</button>
+            </div>
+            <div class="gg-embroidery-grid"></div>
+          </details>
         </div>
         <dialog class="gg-runsheet-dialog" aria-labelledby="gg-runsheet-title">
           <header class="gg-runsheet-header">

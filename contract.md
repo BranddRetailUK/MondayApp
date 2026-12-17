@@ -90,8 +90,13 @@ Security rules:
   all three actions in one row. Mobile places View Runsheet below the two download controls.
   Missing DST status appears in red beside the order reference.
 - `GET /api/good-game-embroidery` loads the live Good Game queue from the Hub server.
+  The collapsed Completed section below live jobs loads on expansion and refreshes while open.
+  GET with `view=completed` and decimal `offset` (default 0, up to nine digits) returns finished
+  lines and `hasMore` in newest-first groups of 100 orders. Newer and Older work through empty
+  groups. Completed cards are read-only. Their file links pass `view=completed` for a fresh
+  completed-line check. Upload and replacement controls remain exclusive to outstanding jobs.
   GET on the same prefix with `/:id/download`, `/pxf/:id/download` or `/runsheets/:id` requires
-  `orderKey` and `lineId` and returns the listed file after Good Game rechecks the outstanding
+  `orderKey` and `lineId` and returns the listed file after Good Game rechecks the selected
   line. Runsheets open inline and support `download=1`. All reads require the Hub session and
   exact account permission. The Hub keeps no production job or file copies.
 - Railway config on the Hub service is `GOOD_GAME_EMBROIDERY_ORIGIN` (the Good Game root API HTTPS
