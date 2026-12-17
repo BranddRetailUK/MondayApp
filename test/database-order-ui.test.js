@@ -387,3 +387,58 @@ test('database viewport resizing updates order columns and preserves document pr
   assert.equal(layoutCalls, 1);
   assert.equal(previewCalls, 2);
 });
+
+test('Designs keeps one extra entry row across renders and when leaving it blank', () => {
+  const state = { selectedPositions: Array.from({ length: 60 }, () => ({ design_ref: 'A' })) };
+  const els = { designPanel: {} };
+  const context = vm.createContext({
+    state, els, renderPositionRow: row => row.design_ref || 'BLANK',
+    collectDesignPositions: () => [], designSignature: JSON.stringify,
+    designRowHasValue: () => false,
+  });
+  vm.runInContext(section('function renderDesignPanel()', 'window.addEventListener') +
+    section('function removeBlankUnsavedDesignRow(', 'function collectDesignPositions('), context);
+  context.renderDesignPanel();
+  context.renderDesignPanel();
+  assert.equal(state.selectedPositions.length, 60);
+  assert.match(els.designPanel.innerHTML, /A{60}BLANK\s*<\/tbody>/);
+  assert.doesNotMatch(els.designPanel.innerHTML, /Screens:|db-screens-row/);
+  const blank = {
+    dataset: {}, parentElement: { querySelectorAll: () => [{}, blank] },
+    remove: () => assert.fail('removed the entry row'),
+  };
+  context.removeBlankUnsavedDesignRow(blank);
+});
+
+test('Designs save accepts more than 50 rows and preserves their order', async () => {
+  const routes = fs.readFileSync(path.join(__dirname, '..', 'src/routes/database.js'), 'utf8');
+  const start = routes.indexOf("router.put('/api/database/jobs/:id/positions'");
+  const helpers = ['cleanQuery', 'cleanNullable', 'nullableInt', 'normalizePositionPayload']
+    .map(name => {
+      const offset = routes.indexOf('function ' + name + '(');
+      return routes.slice(offset, routes.indexOf('\n}', offset) + 2);
+    });
+  const inserted = [];
+  const client = {
+    async query(sql, values) {
+      if (sql.includes('AS next_id')) return { rows: [{ next_id: 101 }] };
+      if (sql.includes('INSERT INTO database_job_positions')) inserted.push(values);
+      return { rows: inserted };
+    },
+    release() {},
+  };
+  let save;
+  vm.runInNewContext([...helpers, routes.slice(start, routes.indexOf('\n});', start) + 4)].join('\n'), {
+    router: { put: (_, handler) => { save = handler; } },
+    pool: { connect: async () => client },
+    resolveDatabaseJobForMutation: async () => ({ source_order_id: 1 }),
+  });
+  const positions = Array.from({ length: 60 }, (_, i) => ({ design_ref: 'D' + i }));
+  let result;
+  await save({ params: { id: '1' }, body: { positions } }, {
+    status: code => assert.fail('Unexpected HTTP ' + code),
+    json: body => { result = body; },
+  });
+  assert.equal(result.positions.length, 60);
+  assert.deepEqual(Array.from(inserted[59]), [160, 1, 60, null, null, 'D59']);
+});

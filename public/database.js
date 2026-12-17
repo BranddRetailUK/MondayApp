@@ -8161,10 +8161,7 @@
   }
 
   function renderDesignPanel() {
-    const positions = state.selectedPositions || [];
-    const job = state.selectedJob || {};
-    const rows = positions.length ? positions : [{}];
-    if (positions.length) rows.push({});
+    const rows = [...(state.selectedPositions || []), {}];
 
     els.designPanel.innerHTML = `
       <div class="db-design-layout">
@@ -8184,10 +8181,6 @@
             </tbody>
           </table>
           <div class="db-design-filler"></div>
-        </div>
-        <div class="db-screens-row">
-          <span>Screens:</span>
-          <input readonly value="${escapeAttr(job.screen_numbers || '')}">
         </div>
       </div>
     `;
@@ -13556,7 +13549,7 @@
 
     const tbody = row.parentElement;
     const rows = Array.from(tbody?.querySelectorAll('.db-design-row') || []);
-    if (rows.length <= 1) return;
+    if (row === rows[rows.length - 1]) return;
     row.remove();
   }
 
@@ -13644,7 +13637,11 @@
       state.selectedPositions = data.positions || positions;
       state.designDirty = false;
       state.designLastSavedSignature = designSignature(state.selectedPositions);
-      if (hadNewRows) renderDesignPanel();
+      if (hadNewRows) {
+        const scrollTop = els.designPanel.querySelector('.db-design-table-frame').scrollTop;
+        renderDesignPanel();
+        els.designPanel.querySelector('.db-design-table-frame').scrollTop = scrollTop;
+      }
       return true;
     } catch (err) {
       state.designDirty = true;

@@ -4597,9 +4597,6 @@ router.put('/api/database/jobs/:id/positions', async (req, res) => {
   }
 
   const positions = normalizePositionPayload(req.body?.positions);
-  if (positions.length > 50) {
-    return res.status(400).json({ error: 'Too many design position rows' });
-  }
 
   const client = await pool.connect();
   try {

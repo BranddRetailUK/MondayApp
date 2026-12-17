@@ -7641,7 +7641,7 @@ input.db-custom-line-input{
   padding:13px;
 }
 .db-design-table-frame{
-  height:389px;
+  height:100%;
   border:1px solid #000;
   background:#858585;
   overflow:auto;
@@ -7686,20 +7686,7 @@ input.db-custom-line-input{
 .db-design-filler{
   display:none;
 }
-.db-screens-row{
-  display:grid;
-  grid-template-columns:72px 1fr;
-  align-items:center;
-  gap:0;
-  height:22px;
-  margin-top:9px;
-}
-.db-screens-row input{
-  height:21px;
-  border:2px inset #fff;
-  background:#fff;
-  font:12px Arial, Helvetica, sans-serif;
-}
+
 
 @media (max-width: 720px), (max-width: 960px) and (max-height: 520px){
   body.mobile-nav-open{
@@ -9200,8 +9187,7 @@ input.db-custom-line-input{
   .db-design-table-frame{
     margin-bottom:12px;
   }
-  .db-supplier-row,
-  .db-screens-row{
+  .db-supplier-row{
     height:auto;
     min-height:44px;
     grid-template-columns:1fr;

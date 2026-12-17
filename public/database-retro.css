@@ -804,8 +804,8 @@ body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warni
     /* Give stock two more 35px rows from the lower grid without resizing any rows. */
     grid-template-rows: calc((100% - var(--panel-gap)) * 0.44 + 70px) minmax(0, 1fr);
   }
-  #tab-database .db-design-layout { grid-template-rows: minmax(0, 1fr) auto; }
-  #tab-database :is(.db-items-stock-frame, .db-items-lower-grid, .db-design-table-frame, .db-screens-row) {
+  #tab-database .db-design-layout { grid-template-rows: minmax(0, 1fr); }
+  #tab-database :is(.db-items-stock-frame, .db-items-lower-grid, .db-design-table-frame) {
     height: auto;
     min-height: 0;
     margin: 0;
@@ -821,7 +821,7 @@ body:has(#tab-database.active) :is(.proof-link-dialog, .proof-regeneration-warni
     height: 26px;
     font-size: 14px;
   }
-  #tab-database .db-design-layout :is(.db-design-edit, .db-screens-row input) {
+  #tab-database .db-design-layout .db-design-edit {
     height: 36px;
     font-size: 14px;
     padding-block: 8px;

@@ -260,7 +260,7 @@ Endpoints:
 - `DELETE /api/database/jobs/:id/line-items/:lineItemId`: deletes a single order line after validating that the line belongs to the target order and returns refreshed line items.
 - `PUT /api/database/jobs/:id/line-items/order`: persists the current line-item order for a reordered Order Items section from an ordered list of `source_order_item_id` values. The route validates all submitted lines belong to the target job, writes `database_job_line_items.line_sort_order`, and returns refreshed line items.
 - `PUT /api/database/jobs/:id`: updates editable job-level fields. Currently used for default-editable order title, client reference, and comments autosave by writing `database_jobs.job_title`, `database_jobs.client_order_no`, `database_jobs.comments`, and `updated_at_source`.
-- `PUT /api/database/jobs/:id/positions`: replaces editable design-position rows for one job. It updates existing `database_job_positions`, inserts new rows with allocated legacy-compatible `source_order_position_id` values, writes `position_sort_order` from the submitted row order, and removes cleared rows.
+- `PUT /api/database/jobs/:id/positions`: replaces editable design-position rows for one job without a fixed row count limit. The Order Info Designs tab omits the Screens field and keeps a blank entry row at the end of the list. It updates existing `database_job_positions`, inserts new rows with allocated legacy-compatible `source_order_position_id` values, writes `position_sort_order` from the submitted row order, and removes cleared rows.
 
 Import rules:
 
