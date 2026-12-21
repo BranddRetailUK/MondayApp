@@ -9,6 +9,7 @@
   const name = id => { const u = data.users.find(u => Number(u.id) === Number(id)); return u ? `${u.first_name} ${u.last_name}`.trim() : 'User'; };
   const londonToday = () => new Intl.DateTimeFormat('en-CA', { timeZone:'Europe/London', year:'numeric', month:'2-digit', day:'2-digit' }).format(new Date());
   const isPast = date => date < londonToday();
+  const isLocked = date => isPast(date) && !data.canEditPastHolidays;
   const portionName = p => p === 'am' ? 'morning' : p === 'pm' ? 'afternoon' : 'full day';
   const dot = m => { const c = /^#[0-9a-f]{6}$/i.test(m.colour) ? m.colour : '#63b3ff'; const rgb = c.slice(1).match(/../g).map(x => parseInt(x,16)); return `<span class="hb-dot hb-dot-${m.portion || 'full'}" style="--dot:${c};color:${rgb[0]*.299+rgb[1]*.587+rgb[2]*.114 > 150 ? '#101112' : '#fff'}">${esc(m.initials)}</span>`; };
   async function api(path, body) {
@@ -30,7 +31,7 @@
     hideDayPopup();
     const previousScroll = root.querySelector('.hb-scroll');
     const scroll = { left: previousScroll?.scrollLeft || 0, top: previousScroll?.scrollTop || 0 };
-    root.innerHTML = `<header class="hb-head"><div><h1>Holiday Board</h1></div><div class="hb-actions"><div class="hb-year"><button id="hb-prev" aria-label="Previous year" ${year <= 2000 ? 'disabled' : ''}>‹</button><strong>${year}</strong><button id="hb-next" aria-label="Next year" ${year >= 2100 ? 'disabled' : ''}>›</button></div><button id="hb-members">Manage people</button><button class="hb-primary" id="hb-add" ${!data.members.length || year < +londonToday().slice(0,4) ? 'disabled' : ''}>+ Add holiday</button></div></header>
+    root.innerHTML = `<header class="hb-head"><div><h1>Holiday Board</h1></div><div class="hb-actions"><div class="hb-year"><button id="hb-prev" aria-label="Previous year" ${year <= 2000 ? 'disabled' : ''}>‹</button><strong>${year}</strong><button id="hb-next" aria-label="Next year" ${year >= 2100 ? 'disabled' : ''}>›</button></div><button id="hb-members">Manage people</button><button class="hb-primary" id="hb-add" ${!data.members.length || isLocked(`${year}-12-31`) ? 'disabled' : ''}>+ Add holiday</button></div></header>
       ${data.preview ? '<div class="hb-preview">LOCAL PREVIEW · Registered users are live; holiday changes are saved only on this Mac.</div>' : ''}
       <div class="hb-legend"><div class="hb-people">${data.members.length ? data.members.map(m => `<button data-member="${m.user_id}" data-person-name="${esc(name(m.user_id).split(/\s+/)[0].toLowerCase())}" aria-label="${esc(name(m.user_id))}" aria-pressed="${Number(selectedMember) === Number(m.user_id)}" title="Drag to a date. Right-click to change colour. Click to select ${esc(name(m.user_id))}.">${dot(m)}<span>${esc(name(m.user_id))}</span></button>`).join('') : '<span>Add people from registered users to start your board.</span>'}</div><div class="hb-zoom" aria-label="Calendar zoom"><button id="hb-zoom-out" aria-label="Zoom out">−</button><button id="hb-zoom-fit">Fit year</button><button id="hb-zoom-in" aria-label="Zoom in">+</button></div></div><p id="hb-feedback" class="hb-feedback" role="status" aria-live="polite"></p><div class="hb-scroll"><div class="hb-calendar" role="group" aria-label="${year} holiday calendar"><div class="hb-weekdays"><span></span>${Array.from({length:37}, (_,i) => `<span class="${i%7>4?'hb-weekend':''}">${weekdays[i%7]}</span>`).join('')}</div>${months.map((month,m) => {
         const offset = (new Date(Date.UTC(year,m,1)).getUTCDay()+6)%7, count = new Date(Date.UTC(year,m+1,0)).getUTCDate();
@@ -39,9 +40,9 @@
           if(day<1 || day>count) return '<span class="hb-blank"></span>';
           const date = `${year}-${String(m+1).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
           const members = data.days.filter(d=>d.day===date).map(d=>{const p=data.members.find(p=>Number(p.user_id)===Number(d.user_id));return p ? {...p,portion:d.portion || 'full'} : null;}).filter(Boolean);
-          const today = londonToday() === date, locked = isPast(date);
+          const today = londonToday() === date, past = isPast(date), locked = past && !data.canEditPastHolidays;
           const label = `${day} ${month} ${year}${members.length ? ': '+members.map(p=>name(p.user_id)+' ('+portionName(p.portion)+')').join(', ') : ': no holiday'}`;
-          return `<div class="hb-day ${i%7>4?'hb-weekend':''} ${today?'hb-today':''} ${locked?'hb-past':''}" data-date="${date}" role="group" aria-label="${esc(label)}" title="${esc(label)}${locked ? (data.canRemovePastHolidays ? ' · Click a holiday dot to remove it' : ' · Past date — locked') : ''}"><button class="hb-number" ${locked ? 'disabled' : ''} aria-label="Edit ${day} ${month} ${year}"><svg class="hb-date-number" viewBox="0 0 26 20" width="26" height="20" aria-hidden="true" focusable="false"><text x="0" y="15">${day}</text></svg></button><span class="hb-dots">${members.map(p => `<button class="hb-grid-dot" ${locked && !data.canRemovePastHolidays ? 'disabled' : ''} data-person="${p.user_id}" aria-label="${esc(name(p.user_id))}, ${date}, ${portionName(p.portion)}. ${locked ? (data.canRemovePastHolidays ? 'Click to remove this past holiday.' : 'Past date — locked.') : 'Click for '+(p.portion === 'am' ? 'afternoon' : p.portion === 'pm' ? 'remove' : 'morning')+'.'}" title="${esc(name(p.user_id))}: ${portionName(p.portion)}">${dot(p)}</button>`).join('')}</span></div>`;
+          return `<div class="hb-day ${i%7>4?'hb-weekend':''} ${today?'hb-today':''} ${locked?'hb-past':''}" data-date="${date}" role="group" aria-label="${esc(label)}" title="${esc(label)}${past ? (data.canEditPastHolidays ? ' · Drop a person to add or click a dot to remove' : ' · Past date — locked') : ''}"><button class="hb-number" ${locked ? 'disabled' : ''} aria-label="Edit ${day} ${month} ${year}"><svg class="hb-date-number" viewBox="0 0 26 20" width="26" height="20" aria-hidden="true" focusable="false"><text x="0" y="15">${day}</text></svg></button><span class="hb-dots">${members.map(p => `<button class="hb-grid-dot" ${locked ? 'disabled' : ''} data-person="${p.user_id}" aria-label="${esc(name(p.user_id))}, ${date}, ${portionName(p.portion)}. ${past ? (data.canEditPastHolidays ? 'Click to remove this past holiday.' : 'Past date — locked.') : 'Click for '+(p.portion === 'am' ? 'afternoon' : p.portion === 'pm' ? 'remove' : 'morning')+'.'}" title="${esc(name(p.user_id))}: ${portionName(p.portion)}">${dot(p)}</button>`).join('')}</span></div>`;
         }).join('')}</div>`;
       }).join('')}</div></div>`;
     root.querySelector('#hb-prev').onclick=()=>{year--;load();};
@@ -63,9 +64,8 @@
       cell.onclick = e => {
         if (Date.now() < suppressClickUntil) return;
         const marker = e.target.closest('[data-person]');
-        if (isPast(cell.dataset.date)) {
-          if (marker && data.canRemovePastHolidays) cycleDay(Number(marker.dataset.person), cell.dataset.date);
-          else feedback(data.canRemovePastHolidays ? 'Click an existing holiday dot to remove it.' : 'Past dates are locked. Only today and future dates can be changed.');
+        if (isLocked(cell.dataset.date)) {
+          feedback('Past dates are locked. Only today and future dates can be changed.');
           return;
         }
         if (marker) { cycleDay(Number(marker.dataset.person), cell.dataset.date); return; }
@@ -187,13 +187,13 @@
     finally { saving = false; root.removeAttribute('aria-busy'); }
   }
   function placeDay(userId, date) {
-    if (isPast(date)) { feedback('Past dates are locked.', true); return; }
+    if (isLocked(date)) { feedback('Past dates are locked.', true); return; }
     if (!data.members.some(m => Number(m.user_id) === userId)) return;
     return saveQuickly('/days', { userId, start:date, end:date, action:'add', portion:'full' });
   }
   function cycleDay(userId, date) {
     if (isPast(date)) {
-      if (data.canRemovePastHolidays && data.days.some(d => Number(d.user_id) === userId && d.day === date)) {
+      if (data.canEditPastHolidays && data.days.some(d => Number(d.user_id) === userId && d.day === date)) {
         return saveQuickly('/days', { userId, start:date, end:date, action:'remove' });
       }
       return;
@@ -225,7 +225,7 @@
     const viewport = root.querySelector('.hb-scroll');
     const highlight = () => {
       const cell = document.elementFromPoint(x, y)?.closest('.hb-day[data-date]');
-      const next = cell && !isPast(cell.dataset.date) ? cell : null;
+      const next = cell && !isLocked(cell.dataset.date) ? cell : null;
       if (target !== next) { target?.classList.remove('hb-drop-target'); target = next; target?.classList.add('hb-drop-target'); }
     };
     const tick = () => {
@@ -273,9 +273,10 @@
     submit(el, f=>api(`/members/${f.get('user')}`,{initials:f.get('initials'),colour:f.get('colour')}));
   }
   function dayDialog(date) {
-    if (isPast(date)) return;
+    if (isLocked(date)) return;
+    const minimum = data.canEditPastHolidays ? '2000-01-01' : londonToday();
     const existing=data.days.filter(d=>d.day===date);
-    const el=dialog('Holiday dates', `<p>${existing.length ? 'On this day: '+existing.map(d=>esc(name(d.user_id))+' ('+portionName(d.portion)+')').join(', ') : 'Add a circle to one day or a range of dates.'}</p><label>Person<select name="user" required>${data.members.map(m=>`<option value="${m.user_id}">${esc(name(m.user_id))} (${esc(m.initials)})</option>`).join('')}</select></label><div class="hb-fields"><label>From<input name="start" type="date" value="${date}" min="${londonToday()}" max="2100-12-31" required></label><label>To<input name="end" type="date" value="${date}" min="${londonToday()}" max="2100-12-31" required></label></div><label class="hb-check"><input name="weekdays" type="checkbox"> Weekdays only</label><label>Time off<select name="portion"><option value="full">Full day · whole circle</option><option value="am">Morning · left half</option><option value="pm">Afternoon · right half</option></select></label><label>Action<select name="action"><option value="add">Add holiday circles</option><option value="remove">Remove holiday circles</option></select></label>`);
+    const el=dialog('Holiday dates', `<p>${existing.length ? 'On this day: '+existing.map(d=>esc(name(d.user_id))+' ('+portionName(d.portion)+')').join(', ') : 'Add a circle to one day or a range of dates.'}</p>${data.canEditPastHolidays ? '<p>Adding skips existing past holidays. To change one, remove its dot first.</p>' : ''}<label>Person<select name="user" required>${data.members.map(m=>`<option value="${m.user_id}">${esc(name(m.user_id))} (${esc(m.initials)})</option>`).join('')}</select></label><div class="hb-fields"><label>From<input name="start" type="date" value="${date}" min="${minimum}" max="2100-12-31" required></label><label>To<input name="end" type="date" value="${date}" min="${minimum}" max="2100-12-31" required></label></div><label class="hb-check"><input name="weekdays" type="checkbox"> Weekdays only</label><label>Time off<select name="portion"><option value="full">Full day · whole circle</option><option value="am">Morning · left half</option><option value="pm">Afternoon · right half</option></select></label><label>Action<select name="action"><option value="add">Add holiday circles</option><option value="remove">Remove holiday circles</option></select></label>`);
     const person = el.querySelector('[name=user]');
     if (existing.length) person.value = String(existing[0].user_id);
     const syncPortion = () => { el.querySelector('[name=portion]').value = existing.find(d => Number(d.user_id) === Number(person.value))?.portion || 'full'; };
