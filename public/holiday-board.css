@@ -32,3 +32,9 @@
 .hb-day-popup[hidden]{display:none}.hb-day-popup>strong{display:block;color:#aedcf5;font-size:12px;margin-bottom:12px}.hb-popup-person{display:flex;align-items:center;gap:12px;margin-top:10px}.hb-popup-person small{display:block;color:#a6b9c7;font-size:11px;text-transform:capitalize;margin-top:2px}.hb-popup-circle{display:flex;align-items:center;justify-content:center;width:34px;height:34px;flex-shrink:0}.hb-popup-circle .hb-dot{width:34px;height:34px;font-size:17px;margin:0}
 
 .hb-popup-person:first-child{margin-top:0}
+
+#holiday-board .hb-total{font:inherit;font-variant-numeric:tabular-nums;color:#b9e0fa;margin-left:-5px}
+@media(max-width:720px),(max-width:960px) and (max-height:520px){
+ #holiday-board .hb-legend .hb-people button{flex-direction:column;gap:2px;height:auto}
+ #holiday-board .hb-total{font-size:12px;line-height:16px;margin:0}
+}
