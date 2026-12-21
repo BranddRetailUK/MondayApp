@@ -29,10 +29,10 @@
   window.loadHolidayBoard = load;
   function render() {
     hideDayPopup();
-    const cutoff = londonToday();
+    const yearPrefix = `${year}-`;
     const totals = new Map();
     for (const {user_id, day, portion} of data.days) {
-      if (day > cutoff) continue;
+      if (!day.startsWith(yearPrefix)) continue;
       const id = Number(user_id);
       const amount = portion === 'am' || portion === 'pm' ? 0.5 : 1;
       totals.set(id, (totals.get(id) || 0) + amount);
@@ -40,7 +40,7 @@
     function memberButton(m) {
       const label = name(m.user_id);
       const total = totals.get(Number(m.user_id)) || 0;
-      const summary = `${total} holiday ${total === 1 ? 'day' : 'days'} taken in ${year}`;
+      const summary = `${total} holiday ${total === 1 ? 'day' : 'days'} booked in ${year}`;
       return `<button data-member="${m.user_id}" data-person-name="${esc(label.split(/\s+/)[0].toLowerCase())}" aria-label="${esc(label)}, ${summary}" aria-pressed="${Number(selectedMember) === Number(m.user_id)}" title="${summary}. Drag to a date. Right-click to change colour. Click to select ${esc(label)}.">${dot(m)}<span>${esc(label)}</span><small class="hb-total">(${total})</small></button>`;
     }
     const previousScroll = root.querySelector('.hb-scroll');
