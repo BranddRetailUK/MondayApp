@@ -634,6 +634,8 @@ router.get('/api/database/reports', async (req, res) => {
   const customer = parseReportCustomer(req.query.customer);
   if (!customer) return res.status(400).json({ error: 'Invalid report customer' });
   const customerScope = customer.filter;
+  const detailsOnly = rangeKey === 'alltime' && req.query.detail === 'orders';
+  const summaryOnly = rangeKey === 'alltime' && req.query.detail === 'summary';
 
   try {
     if (rangeKey === 'alltime') {
@@ -655,8 +657,29 @@ router.get('/api/database/reports', async (req, res) => {
         period = { ...period, startSql: `TIMESTAMP '${firstDate}'` };
       }
     }
+    const ordersSelect = `COALESCE((
+                SELECT JSON_AGG(JSON_BUILD_OBJECT(
+                         'sourceOrderId', source_order_id,
+                         'salesAt', TO_CHAR(sales_at, 'YYYY-MM-DD"T"HH24:MI:SS'),
+                         'invoiceDateFallback', invoice_date_fallback,
+                         'orderType', order_type,
+                         'unitsSold', units_sold,
+                         'financialLineCount', financial_line_count,
+                         'missingCostLines', missing_cost_lines,
+                         'missingPriceLines', missing_price_lines,
+                         'orderNo', order_no,
+                         'customerName', COALESCE(NULLIF(TRIM(customer_name), ''), 'Unknown customer'),
+                         'jobTitle', COALESCE(job_title, ''),
+                         'grossSales', net_sales + vat,
+                         'netSales', net_sales,
+                         'costOfGoods', cost_of_goods,
+                         'grossProfit', net_sales - cost_of_goods
+                       ) ORDER BY sales_at, order_no, source_order_id)
+                FROM job_financials
+              ), '[]'::json) AS orders`;
     const reportFor = (basis, reportPeriod = period) => {
-      const salesDate = basis === 'invoiced' ? 'j.invoice_date' : 'COALESCE(j.order_date, j.created_at_source)';
+      const salesDate = basis === 'invoiced' ? 'COALESCE(j.invoice_date, j.order_date, j.created_at_source)' : 'COALESCE(j.order_date, j.created_at_source)';
+      const includeUndatedInvoice = basis === 'invoiced' && reportPeriod.range === 'alltime' ? ` OR ${salesDate} IS NULL` : '';
       const statusFilter = basis === 'invoiced' ? 'AND j.invoice_no IS NOT NULL'
         : basis === 'uninvoiced' ? 'AND j.invoice_no IS NULL AND j.closed_without_invoice IS NOT TRUE' : '';
       return pool.query(
@@ -671,11 +694,11 @@ router.get('/api/database/reports', async (req, res) => {
                 j.job_title,
                 j.order_type,
                 j.order_type_abbr,
-                ${salesDate} AS sales_at
+                ${salesDate} AS sales_at,
+                (j.invoice_no IS NOT NULL AND j.invoice_date IS NULL AND '${basis}' = 'invoiced') AS invoice_date_fallback
          FROM database_jobs j
          CROSS JOIN bounds b
-         WHERE ${salesDate} >= b.start_at
-           AND ${salesDate} < b.end_at
+         WHERE ((${salesDate} >= b.start_at AND ${salesDate} < b.end_at)${includeUndatedInvoice})
            ${statusFilter}
            ${customerScope}
        ),
@@ -721,6 +744,7 @@ router.get('/api/database/reports', async (req, res) => {
                 pj.job_title,
                 COALESCE(NULLIF(TRIM(pj.order_type), ''), NULLIF(TRIM(pj.order_type_abbr), ''), 'Other') AS order_type,
                 pj.sales_at,
+                pj.invoice_date_fallback,
                 COALESCE(SUM(fl.net_sales), 0)::numeric AS net_sales,
                 COALESCE(SUM(fl.vat), 0)::numeric AS vat,
                 COALESCE(SUM(fl.cost_of_goods), 0)::numeric AS cost_of_goods,
@@ -730,7 +754,7 @@ router.get('/api/database/reports', async (req, res) => {
                 COUNT(*) FILTER (WHERE fl.price_missing)::int AS missing_price_lines
          FROM period_jobs pj
          LEFT JOIN financial_lines fl ON fl.source_order_id = pj.source_order_id
-         GROUP BY pj.source_order_id, pj.order_no, pj.customer_name, pj.job_title, pj.order_type, pj.order_type_abbr, pj.sales_at
+         GROUP BY pj.source_order_id, pj.order_no, pj.customer_name, pj.job_title, pj.order_type, pj.order_type_abbr, pj.sales_at, pj.invoice_date_fallback
        ),
        series_buckets AS (
          SELECT GENERATE_SERIES(
@@ -740,8 +764,8 @@ router.get('/api/database/reports', async (req, res) => {
                 ) AS bucket_start
          FROM bounds b
        ),
-       series_rows AS (
-         SELECT sb.bucket_start,
+       bucket_totals AS (
+         SELECT DATE_TRUNC('${reportPeriod.grain}', jf.sales_at) AS bucket_start,
                 COALESCE(SUM(jf.net_sales + jf.vat), 0)::numeric AS gross_sales,
                 COALESCE(SUM(jf.net_sales), 0)::numeric AS net_sales,
                 COALESCE(SUM(jf.vat), 0)::numeric AS vat,
@@ -751,15 +775,27 @@ router.get('/api/database/reports', async (req, res) => {
                 COALESCE(SUM(jf.units_sold), 0)::numeric AS units_sold,
                 COALESCE(SUM(jf.missing_cost_lines), 0)::int AS missing_cost_lines,
                 COALESCE(SUM(jf.missing_price_lines), 0)::int AS missing_price_lines
+         FROM job_financials jf
+         GROUP BY DATE_TRUNC('${reportPeriod.grain}', jf.sales_at)
+       ),
+       series_rows AS (
+         SELECT sb.bucket_start,
+           COALESCE(bt.gross_sales,0) AS gross_sales,
+           COALESCE(bt.net_sales,0) AS net_sales,
+           COALESCE(bt.vat,0) AS vat,
+           COALESCE(bt.cost_of_goods,0) AS cost_of_goods,
+           COALESCE(bt.gross_profit,0) AS gross_profit,
+           COALESCE(bt.order_count,0) AS order_count,
+           COALESCE(bt.units_sold,0) AS units_sold,
+           COALESCE(bt.missing_cost_lines,0) AS missing_cost_lines,
+           COALESCE(bt.missing_price_lines,0) AS missing_price_lines
          FROM series_buckets sb
-         LEFT JOIN job_financials jf
-           ON jf.sales_at >= sb.bucket_start
-          AND jf.sales_at < sb.bucket_start + ${reportPeriod.stepSql}
-         GROUP BY sb.bucket_start
-         ORDER BY sb.bucket_start
+         LEFT JOIN bucket_totals bt USING (bucket_start)
        ),
        summary_row AS (
          SELECT COUNT(*)::int AS order_count,
+                COUNT(*) FILTER (WHERE invoice_date_fallback)::int AS fallback_count,
+                COUNT(*) FILTER (WHERE sales_at IS NULL)::int AS undated_count,
                 COALESCE(SUM(net_sales), 0)::numeric AS net_sales,
                 COALESCE(SUM(vat), 0)::numeric AS vat,
                 COALESCE(SUM(net_sales + vat), 0)::numeric AS gross_sales,
@@ -809,8 +845,10 @@ router.get('/api/database/reports', async (req, res) => {
          WHERE COALESCE(order_date, created_at_source) IS NOT NULL ${customerScope}
          UNION SELECT DISTINCT EXTRACT(YEAR FROM invoice_date)::int FROM database_jobs j WHERE invoice_no IS NOT NULL AND invoice_date IS NOT NULL ${customerScope}
        )
-       SELECT JSON_BUILD_OBJECT(
+       ${detailsOnly ? `SELECT ${ordersSelect}` : `SELECT JSON_BUILD_OBJECT(
                 'orderCount', sr.order_count,
+                'invoiceDateFallbackCount', sr.fallback_count,
+                'undatedCount', sr.undated_count,
                 'netSales', sr.net_sales,
                 'vat', sr.vat,
                 'grossSales', sr.gross_sales,
@@ -855,25 +893,7 @@ router.get('/api/database/reports', async (req, res) => {
                        ) ORDER BY gross_sales DESC, order_type)
                 FROM type_rows
               ), '[]'::json) AS order_types,
-              COALESCE((
-                SELECT JSON_AGG(JSON_BUILD_OBJECT(
-                         'sourceOrderId', source_order_id,
-                         'salesAt', TO_CHAR(sales_at, 'YYYY-MM-DD"T"HH24:MI:SS'),
-                         'orderType', order_type,
-                         'unitsSold', units_sold,
-                         'financialLineCount', financial_line_count,
-                         'missingCostLines', missing_cost_lines,
-                         'missingPriceLines', missing_price_lines,
-                         'orderNo', order_no,
-                         'customerName', COALESCE(NULLIF(TRIM(customer_name), ''), 'Unknown customer'),
-                         'jobTitle', COALESCE(job_title, ''),
-                         'grossSales', net_sales + vat,
-                         'netSales', net_sales,
-                         'costOfGoods', cost_of_goods,
-                         'grossProfit', net_sales - cost_of_goods
-                       ) ORDER BY sales_at, order_no, source_order_id)
-                FROM job_financials
-              ), '[]'::json) AS orders,
+              ${summaryOnly ? "'[]'::json AS orders" : ordersSelect},
               (SELECT ROW_TO_JSON(top_order_row) FROM top_order_row) AS top_order,
               COALESCE((
                 SELECT JSON_AGG(report_year ORDER BY report_year DESC)
@@ -883,11 +903,16 @@ router.get('/api/database/reports', async (req, res) => {
               TO_CHAR(b.end_at - INTERVAL '1 second', 'YYYY-MM-DD') AS period_end
        FROM summary_row sr
        CROSS JOIN coverage_row cr
-       CROSS JOIN bounds b`,
+       CROSS JOIN bounds b`}`,
       customer.params
     );
 
     };
+    if (detailsOnly) {
+      const [booked, invoiced, uninvoiced] = await Promise.all([reportFor('orders'), reportFor('invoiced'), reportFor('uninvoiced')]);
+      return res.json({range:rangeKey,customerKey:customer.key,orders:booked.rows[0]?.orders||[],
+        invoiced:{orders:invoiced.rows[0]?.orders||[]},uninvoiced:{orders:uninvoiced.rows[0]?.orders||[]}});
+    }
     const last12Period = DATABASE_REPORT_PERIODS.last12;
     const [report, invoicedReport, uninvoicedReport, missingDates, customerLatest, rolling] = await Promise.all([
       reportFor('orders'), reportFor('invoiced'), reportFor('uninvoiced'),
@@ -906,7 +931,38 @@ router.get('/api/database/reports', async (req, res) => {
     const row = report.rows[0] || {};
     const invoiced = invoicedReport.rows[0] || {};
     const uninvoiced = uninvoicedReport.rows[0] || {};
+    let chartStart = row.period_start || null;
+    let earlierChartActivity = null;
+    if (rangeKey === 'alltime') {
+      // Ignore leading placeholder years, but preserve all totals and historical
+      // orders. Never hide a year containing actual positive/negative money or units.
+      const financialFields = ['grossSales','netSales','vat','costOfGoods','grossProfit','unitsSold'];
+      const hasFinancialActivity = point => financialFields.some(key => Number(point?.[key] || 0) !== 0);
+      const bookedPoints = row.series || [], invoicePoints = invoiced.series || [];
+      // The company requested a minimum chart year of 1999. Five legacy
+      // records are dated 1931/1958/1996; retain them in lifetime totals and
+      // order history rather than guessing corrected dates.
+      const firstAllowed = customer.key ? 0 : bookedPoints.findIndex(point=>String(point.bucketStart).slice(0,4)>='1999');
+      const eligible = Math.max(0,firstAllowed);
+      let first = !customer.key && eligible > 0 ? eligible : bookedPoints.findIndex((point,index) => index >= eligible && (hasFinancialActivity(point) || hasFinancialActivity(invoicePoints[index])));
+      if (first < 0) first = bookedPoints.findIndex((point,index)=>index >= eligible && (Number(point?.orderCount || 0) || Number(invoicePoints[index]?.orderCount || 0)));
+      if (first < 0) first = Math.max(0,bookedPoints.length-1);
+      if (bookedPoints[first]) chartStart = bookedPoints[first].bucketStart.slice(0,10);
+      const omitted = bookedPoints.slice(0,first);
+      const omittedInvoices = invoicePoints.slice(0,first);
+      const bookedCount = omitted.reduce((n,p)=>n+Number(p.orderCount||0),0);
+      const invoicedCount = omittedInvoices.reduce((n,p)=>n+Number(p.orderCount||0),0);
+      if (bookedCount || invoicedCount) earlierChartActivity = {
+        bookedCount, invoicedCount,
+        bookedNet:omitted.reduce((n,p)=>n+Number(p.netSales||0),0),
+        invoicedNet:omittedInvoices.reduce((n,p)=>n+Number(p.netSales||0),0)
+      };
+      for (const value of [row,invoiced,uninvoiced]) value.series = (value.series || []).slice(first);
+    }
     res.json({
+      chartStart,
+      earlierChartActivity,
+      ordersDeferred: summaryOnly,
       range: rangeKey,
       customerKey: customer.key,
       customerOverview: customer.key ? {
@@ -922,7 +978,7 @@ router.get('/api/database/reports', async (req, res) => {
       grain: period.grain,
       periodStart: row.period_start || null,
       periodEnd: row.period_end || null,
-      invoiced: {summary: invoiced.summary || emptyDatabaseReportSummary(), series: invoiced.series || [], orders: invoiced.orders || [], basis: 'Invoice date; numbered invoices only; proformas excluded'},
+      invoiced: {summary: invoiced.summary || emptyDatabaseReportSummary(), series: invoiced.series || [], orders: invoiced.orders || [], basis: 'Numbered invoices by invoice date; order date fallback where missing; proformas excluded'},
       uninvoiced: {summary: uninvoiced.summary || emptyDatabaseReportSummary(), series: uninvoiced.series || [], orders: uninvoiced.orders || [], basis: 'Orders booked in this period that currently have no invoice; closed-without-invoice jobs excluded'},
       missingInvoiceDates: missingDates.rows[0]?.count || 0,
       summary: row.summary || emptyDatabaseReportSummary(),

@@ -117,7 +117,9 @@ test('customer reports scope all figures and invoice bases by exact identity, wi
   assert.equal(jan.status,200);
   assert.equal(jan.body.customerKey,'11');
   assert.equal(jan.body.summary.netSales,220);
-  assert.equal(jan.body.invoiced.summary.netSales,200);
+  assert.equal(jan.body.invoiced.summary.netSales,220);
+  assert.equal(jan.body.invoiced.summary.invoiceDateFallbackCount,1);
+  assert.equal(jan.body.invoiced.orders.find(o=>o.orderNo===1005).invoiceDateFallback,true);
   assert.equal(jan.body.uninvoiced.summary.netSales,0);
   assert.equal(jan.body.missingInvoiceDates,1);
   assert.deepEqual(jan.body.orders.map(o=>o.sourceOrderId),[1,5]);
@@ -159,7 +161,8 @@ test('customer reports scope all figures and invoice bases by exact identity, wi
   assert.equal(l.summary.netSales,695);
   assert.equal(l.summary.grossSales,834);
   assert.equal(l.summary.orderCount,5);
-  assert.equal(l.invoiced.summary.netSales,580);
+  assert.equal(l.invoiced.summary.netSales,600);
+  assert.equal(l.invoiced.summary.invoiceDateFallbackCount,1);
   assert.equal(l.uninvoiced.summary.netSales,175);
   assert.equal(l.customerOverview.latestOrder.orderNo,1002);
   assert.equal(l.series[0].bucketStart,'2020-01-01T00:00:00');
@@ -172,6 +175,27 @@ test('customer reports scope all figures and invoice bases by exact identity, wi
   assert.equal(company.body.periodStart,'2019-07-01');
   assert.ok(company.body.summary.netSales>l.summary.netSales);
   assert.ok(!company.body.orders.some(o=>o.orderNo===1010));
+  await db.exec(`INSERT INTO database_jobs VALUES (12,1012,22,'Shared name','CODE2','Early legacy record','Printing','P','1931-01-01',NULL,NULL,NULL,false);
+    INSERT INTO database_job_line_items(source_order_id,quantity,unit_price,unit_cost,vat_rate,is_internal) VALUES(12,1,100,10,20,false);`);
+  const compact=await call('/api/database/reports',{range:'alltime',detail:'summary'});
+  assert.equal(compact.status,200);assert.equal(compact.body.ordersDeferred,true);
+  assert.equal(compact.body.periodStart,'1931-01-01');
+  assert.equal(compact.body.chartStart,'1999-01-01');
+  assert.equal(compact.body.earlierChartActivity.bookedNet,100);
+  assert.equal(compact.body.summary.netSales,company.body.summary.netSales+100);
+  assert.equal(compact.body.orders.length,0);
+  assert.equal(compact.body.invoiced.orders.length,0);
+  const details=await call('/api/database/reports',{range:'alltime',detail:'orders'});
+  assert.equal(details.status,200);
+  assert.equal(details.body.orders.length,compact.body.summary.orderCount);
+  assert.equal(details.body.invoiced.orders.length,compact.body.invoiced.summary.orderCount);
+  assert.ok(details.body.orders.some(o=>o.orderNo===1012));
+  assert.equal(details.body.orders.reduce((sum,o)=>sum+o.netSales,0),compact.body.summary.netSales);
+  assert.equal(details.body.invoiced.orders.reduce((sum,o)=>sum+o.netSales,0),compact.body.invoiced.summary.netSales);
+  const scopedDetails=await call('/api/database/reports',{range:'alltime',detail:'orders',customer:'11'});
+  assert.equal(scopedDetails.body.customerKey,'11');assert.equal(scopedDetails.body.orders.length,l.summary.orderCount);
+  assert.ok(!scopedDetails.body.orders.some(o=>o.orderNo===1012));
+
   const empty=await call('/api/database/reports',{range:'alltime',customer:'999'});
   assert.equal(empty.status,200);assert.equal(empty.body.summary.orderCount,0);assert.equal(empty.body.series.length,1);
 
@@ -277,6 +301,7 @@ test('hover always includes the selected graph metric with relevant warnings but
   }
  }
  assert.match(hoverSummary(p,{metric:'grossProfit'}).rows[0].label,/Est./);
+ assert.doesNotMatch(hoverSummary(p,{metric:'grossSales'}).warning,/Missing prices/);
  assert.equal(hoverSummary(p,{metric:'costOfGoods',invoiceOnly:true}).warning,'Missing costs');
  assert.equal(hoverSummary(p,{metric:'orderCount',invoiceOnly:true}).warning,'');
  assert.deepEqual(hoverSummary(null),{rows:[],warning:''});
@@ -345,7 +370,7 @@ test('chart headings identify the period and daily axis labels omit repeated mon
  assert.equal(c.reportChartHeading('VAT',{range:'daily',rangeLabel:'Daily',periodStart:'2026-12-23',periodEnd:'2026-12-23'}),'VAT · Daily · 23 Dec 2026');
  assert.equal(c.reportChartHeading('Orders',null,{primary:{rangeLabel:'2025'},secondary:{rangeLabel:'2026'}}),'Orders · 2025 vs 2026');
  assert.equal(c.reportChartHeading('Net sales',{range:'custom-year',rangeLabel:'2026'}),'Net sales · Yearly · 2026');
- assert.equal(c.reportChartHeading('Net sales',{range:'alltime',rangeLabel:'All time',periodStart:'2019-07-01',periodEnd:'2026-12-23'}),'Net sales · All time · 2019 – 2026');
+ assert.equal(c.reportChartHeading('Net sales',{range:'alltime',rangeLabel:'All time',periodStart:'1931-07-01',chartStart:'2019-01-01',periodEnd:'2026-12-23'}),'Net sales · All time · 2019 – 2026');
  const points=[{bucketStart:'2026-12-31T00:00:00'},{bucketStart:'2027-01-01T00:00:00'}];
  assert.equal(c.formatReportChartBucketLabel(points,0,'day'),'31');
  assert.equal(c.formatReportChartBucketLabel(points,1,'day'),'1');

@@ -82,7 +82,14 @@ app.get('/api/database/reports', (req, res) => {
     const summarize = rows => Object.fromEntries(['grossSales','netSales','vat','costOfGoods','grossProfit','orderCount'].map(key=>[key,rows.reduce((sum,row)=>sum+row[key],0)]));
     const series = Array.from({length:2027-startYear},(_,i)=>({bucketStart:`${startYear+i}-01-01T00:00:00`,...summarize(orders.filter(o=>o.salesAt.startsWith(String(startYear+i))))}));
     const summary=summarize(orders);
-    return res.json({range:'alltime',rangeLabel:'All time',rangeDescription:'All time',grain:'year',periodStart:`${startYear}-06-01`,periodEnd:'2026-12-23',availableYears:series.map(p=>Number(p.bucketStart.slice(0,4))),customerKey:selected?.customer_key||null,summary,series,orders,topCustomers:[],orderTypes:[],
+    const invoicedOrders=orders.filter((o,i)=>i%3!==0).map(o=>({...o,invoiceDateFallback:true}));
+    const uninvoicedOrders=orders.filter((o,i)=>i%3===0);
+    const invoiced={summary:{...summarize(invoicedOrders),invoiceDateFallbackCount:invoicedOrders.length},series:series.map(p=>({bucketStart:p.bucketStart,...summarize(invoicedOrders.filter(o=>o.salesAt.startsWith(p.bucketStart.slice(0,4))))})),orders:invoicedOrders};
+    const uninvoiced={summary:summarize(uninvoicedOrders),orders:uninvoicedOrders,series:[]};
+    if(req.query.detail==='orders') return res.json({range:'alltime',customerKey:selected?.customer_key||null,orders,invoiced:{orders:invoicedOrders},uninvoiced:{orders:uninvoicedOrders}});
+    const ordersDeferred=req.query.detail==='summary';
+    if(ordersDeferred){invoiced.orders=[];uninvoiced.orders=[];}
+    return res.json({range:'alltime',ordersDeferred,invoiced,uninvoiced,chartStart:`${startYear}-01-01`,rangeLabel:'All time',rangeDescription:'All time',grain:'year',periodStart:`${startYear}-06-01`,periodEnd:'2026-12-23',availableYears:series.map(p=>Number(p.bucketStart.slice(0,4))),customerKey:selected?.customer_key||null,summary,series,orders:ordersDeferred?[]:orders,topCustomers:[],orderTypes:[],
       customerOverview:selected?{customerName:selected.business_name,last12:{netSales:2000,grossSales:2400,orderCount:4},latestOrder:{sourceOrderId:selected.latest_source_order_id,orderNo:selected.latest_order_no,orderDate:selected.latest_order_date,jobTitle:selected.latest_job_title}}:null});
   }
   // Distinct, explicitly fictional values for comparison-card and period-picker QA.

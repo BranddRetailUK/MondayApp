@@ -3185,6 +3185,7 @@
       if (range === 'monthly') params.set('period', normalizeDatabaseReportMonth(state.reportsMonth) || currentDatabaseReportMonth());
       if (range === 'yearly') params.set('period', String(normalizeDatabaseReportYear(state.reportsYear) || currentDatabaseReportYear()));
       if (range === 'ytd' && state.reportsYear) params.set('year', String(state.reportsYear));
+      if (range === 'alltime') params.set('detail', 'summary');
       const data = await fetchJson(`/api/database/reports?${reportCustomerQuery(params).toString()}`);
       if (request !== state.reportsRequest) return;
       state.reportsData = data;
@@ -3200,10 +3201,46 @@
     }
   }
 
+  async function ensureReportOrderDetails(report = state.reportsData) {
+    if (!report || !report.ordersDeferred) return report;
+    if (report !== state.reportsData) return null;
+    if (report.ordersDetailsPromise) return report.ordersDetailsPromise;
+    const request = state.reportsRequest;
+    const params = new URLSearchParams({range:'alltime', detail:'orders'});
+    if (report.customerKey) params.set('customer', report.customerKey);
+    report.ordersDetailsState = 'loading';
+    report.ordersDetailsPromise = (async () => {
+      try {
+        const detail = await fetchJson(`/api/database/reports?${params.toString()}`);
+        if (request !== state.reportsRequest || report !== state.reportsData) return null;
+        if ((detail.customerKey || '') !== (report.customerKey || '') || detail.range !== 'alltime') throw new Error('Invalid order history');
+        report.orders = detail.orders || [];
+        report.invoiced.orders = detail.invoiced?.orders || [];
+        report.uninvoiced.orders = detail.uninvoiced?.orders || [];
+        report.ordersDeferred = false;
+        report.ordersDetailsState = 'ready';
+        window.DatabaseReports?.refreshDetails(report);
+        return report;
+      } catch (err) {
+        if (request === state.reportsRequest && report === state.reportsData) {
+          report.ordersDetailsState = 'error';
+          window.DatabaseReports?.refreshDetails(report);
+        }
+        return null;
+      } finally {
+        report.ordersDetailsPromise = null;
+      }
+    })();
+    window.DatabaseReports?.refreshDetails(report);
+    return report.ordersDetailsPromise;
+  }
+
   function renderDatabaseReportsLoading() {
     renderReportCustomerOverview(null);
     window.DatabaseReports?.clear();
     if (els.reportsStatus) els.reportsStatus.textContent = '';
+    const chartNote = document.getElementById('db-reports-chart-note');
+    if (chartNote) {chartNote.hidden=true; chartNote.textContent='';}
     if (els.reportsChart) els.reportsChart.replaceChildren();
     if (els.reportsChartLegend) els.reportsChartLegend.hidden = true;
     syncDatabaseReportChartHeading({});
@@ -3251,6 +3288,15 @@
         : periodLabel;
     }
     if (els.reportsStatus) els.reportsStatus.textContent = '';
+    const chartNote=document.getElementById('db-reports-chart-note');
+    if (chartNote) {
+      const notes=[];
+      if (data?.earlierChartActivity?.bookedCount || data?.earlierChartActivity?.invoicedCount) notes.push('Earlier dated records included in totals, omitted from graph.');
+      if (data?.invoiced?.summary?.invoiceDateFallbackCount) notes.push('Numbered invoices without dates use the order date.');
+      if (data?.invoiced?.summary?.undatedCount) notes.push('Invoices without any date are included in totals only.');
+      chartNote.textContent = notes.join(' ');
+      chartNote.hidden = !notes.length;
+    }
     renderReportCustomerOverview(data);
     syncReportCustomerInput();
     syncDatabaseReportChartHeading(summary, data);
@@ -3275,7 +3321,7 @@
     ]);
     window.DatabaseReports?.render(data, comparison, (series, grain, invoices) => {
       renderDatabaseReportsChart(series, grain, data.rangeLabel, state.reportsMetric, invoices);
-    }, state.reportsMetric);
+    }, state.reportsMetric, ensureReportOrderDetails);
   }
 
   function renderDatabaseReportKpi(key, summary, comparison) {
@@ -3339,7 +3385,7 @@
     if (els.reportsChartLegend) {
       if (!comparison) {
         els.reportsChartLegend.hidden = false;
-        els.reportsChartLegend.innerHTML='<span><i class="is-primary"></i>Orders booked · order date</span><span><i class="is-invoiced"></i>Invoiced sales · invoice date</span>';
+        els.reportsChartLegend.innerHTML='<span><i class="is-primary"></i>Orders booked · order date</span><span><i class="is-invoiced"></i>Invoiced sales · '+(data?.invoiced?.summary?.invoiceDateFallbackCount ? 'invoice/order date' : 'invoice date')+'</span>';
       } else {
         els.reportsChartLegend.innerHTML = `
           <span><i class="is-primary"></i>${escapeHtml(comparison.primary.rangeLabel)}</span>
@@ -3535,7 +3581,7 @@
   function reportChartHeading(metricLabel, report, comparison) {
     if (comparison) return `${metricLabel} · ${comparison.primary.rangeLabel} vs ${comparison.secondary.rangeLabel}`;
     if (!report) return `${metricLabel} over time`;
-    const start = String(report.periodStart || '').slice(0, 10);
+    const start = String(report.chartStart || report.periodStart || '').slice(0, 10);
     const end = String(report.periodEnd || '').slice(0, 10);
     const dateLabel = (value, options) => {
       const date = new Date(value + 'T00:00:00Z');
@@ -9573,8 +9619,12 @@
       return;
     }
 
+    if (data.ordersDeferred) {
+      data = await ensureReportOrderDetails(data);
+      if (!data || data !== state.reportsData) return;
+    }
     const basis=document.getElementById('db-report-basis')?.value || 'orders';
-    const basisLabel={orders:'Orders booked · order date',invoiced:'Invoiced sales · invoice date',uninvoiced:'Uninvoiced orders · order date'}[basis];
+    const basisLabel={orders:'Orders booked · order date',invoiced:'Invoiced sales · invoice date (order date fallback)',uninvoiced:'Uninvoiced orders · order date'}[basis];
     const exportData=basis==='orders'?data:{...data,...data[basis]};
     const customerLabel=data.customerKey ? (data.customerOverview?.customerName || 'Selected customer')+' · ' : '';
     const snapshot = buildFinancialReportSnapshot({...exportData,rangeDescription:`${customerLabel}${basisLabel} · ${data.rangeDescription||data.rangeLabel}`,rangeLabel:`${customerLabel}${basisLabel} · ${data.rangeLabel}`});

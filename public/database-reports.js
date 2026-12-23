@@ -61,8 +61,8 @@
       const safe = typeof value !== 'number' && /^(\s*[=+@-]|[\t\r\n])/.test(text) ? "'" + text : text;
       return '"' + safe.replace(/"/g, '""') + '"';
     };
-    const rows = [['Order', 'Order date', 'Customer', 'Job', 'Type', 'Gross sales GBP', 'Net sales GBP', 'VAT GBP', 'Known goods cost GBP', 'Gross profit GBP', 'Margin percent', 'Missing cost lines', 'Missing price lines']];
-    orders.forEach(o => rows.push([o.orderNo, o.salesAt, o.customerName, o.jobTitle, o.orderType, Number(numeric(o.grossSales).toFixed(2)), Number(numeric(o.netSales).toFixed(2)), Number((numeric(o.grossSales)-numeric(o.netSales)).toFixed(2)), Number(numeric(o.costOfGoods).toFixed(2)), Number(numeric(o.grossProfit).toFixed(2)), margin(o) === null ? '' : Number(margin(o).toFixed(1)), o.missingCostLines, o.missingPriceLines]));
+    const rows = [['Order', 'Report date', 'Customer', 'Job', 'Type', 'Gross sales GBP', 'Net sales GBP', 'VAT GBP', 'Known goods cost GBP', 'Gross profit GBP', 'Margin percent', 'Missing cost lines', 'Missing price lines', 'Date note']];
+    orders.forEach(o => rows.push([o.orderNo, o.salesAt, o.customerName, o.jobTitle, o.orderType, Number(numeric(o.grossSales).toFixed(2)), Number(numeric(o.netSales).toFixed(2)), Number((numeric(o.grossSales)-numeric(o.netSales)).toFixed(2)), Number(numeric(o.costOfGoods).toFixed(2)), Number(numeric(o.grossProfit).toFixed(2)), margin(o) === null ? '' : Number(margin(o).toFixed(1)), o.missingCostLines, o.missingPriceLines, o.invoiceDateFallback ? 'Order date fallback' : '']));
     return '\uFEFF' + rows.map(row => row.map(quote).join(',')).join('\r\n');
   }
   // Always show the metric plotted, not a mini financial statement.
@@ -97,10 +97,8 @@
     // Don't warn about unshown costs. An explicitly selected cost/profit
     // figure still carries a warning when the underlying records are incomplete.
     const costShown = keys.some(k => k === 'costOfGoods' || k === 'grossProfit');
-    const pricesShown = keys.some(k => ['netSales','grossSales','vat','grossProfit','averageNetOrder'].includes(k));
     const warnings = [];
     if (key !== 'orderCount' && numeric(point[key]) < 0) warnings.push('Negative value plotted at zero');
-    if (pricesShown && numeric(point.missingPriceLines)) warnings.push('Missing prices');
     if (costShown && numeric(point.missingCostLines)) warnings.push('Missing costs');
     return { rows, warning: warnings.join(' · ') };
   }
@@ -108,7 +106,7 @@
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   const $ = id => document.getElementById(id);
-  let data, comparison, draw, chartMetric = 'netSales', series = [], selected = null, mounted = false, lastSelection = '', orderPage = 0;
+  let data, comparison, draw, chartMetric = 'netSales', series = [], selected = null, mounted = false, lastSelection = '', orderPage = 0, requestDetails = null, detailObserver = null;
   function mount() {
     if (mounted) return;
     const chartPanel = document.querySelector('#db-reports-view .db-report-chart-panel');
@@ -126,6 +124,17 @@
     const insights=document.querySelector('#db-reports-view .db-report-insights');
     if(insights){const details=document.createElement('details');details.className='db-report-detail-toggle db-report-contributions-toggle';details.innerHTML='<summary>Customers and order types</summary>';insights.before(details);details.append(insights);}
     $('db-report-clear-date').addEventListener('click', () => { selected = null; renderOrders(); });
+    $('db-report-orders').addEventListener('click', event => {
+      if (event.target.closest('[data-report-load-orders]')) loadOrderDetails();
+    });
+    document.querySelectorAll('#db-reports-view .db-report-detail-toggle').forEach(el => el.addEventListener('toggle', () => {
+      if (el.open) loadOrderDetails();
+    }));
+    if (typeof IntersectionObserver === 'function') {
+      detailObserver = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting) && data?.ordersDetailsState !== 'error') loadOrderDetails();
+      }, {rootMargin:'120px'});
+    }
     for (const id of ['db-report-order-type', 'db-report-order-filter', 'db-report-basis']) $(id).addEventListener('change', renderOrders);
     $('db-report-order-search').addEventListener('input', renderOrders);
     $('db-report-order-prev').addEventListener('click', () => {orderPage--; renderOrders(false);});
@@ -142,41 +151,58 @@
     mounted = true;
   }
   function clear() {
-    hideHover(); data = null; selected = null;
+    hideHover(); detailObserver?.disconnect(); data = null; selected = null;
     if (!mounted) return;
     $('db-report-health').replaceChildren();$('db-report-overview').replaceChildren();
     $('db-report-orders').replaceChildren();
     $('db-report-order-totals').textContent = '';
     $('db-report-order-panel').hidden = true;
   }
-  function render(report, compared, renderChart, metric = 'netSales') {
+  function render(report, compared, renderChart, metric = 'netSales', fetchDetails = null) {
     mount(); if (!mounted) return;
-    data = report; comparison = compared; draw = renderChart; chartMetric = normalizeHoverMetric(metric);
+    data = report; comparison = compared; draw = renderChart; chartMetric = normalizeHoverMetric(metric); requestDetails = fetchDetails;
     const selection = [report.customerKey, report.periodStart, report.periodEnd, report.grain, compared?.secondary?.periodStart, compared?.secondary?.periodEnd].join('|');
     if (selection !== lastSelection) {
       selected = null; $('db-report-order-filter').value = 'all'; $('db-report-order-search').value = ''; $('db-report-order-type').value = '';
     }
     lastSelection = selection;
+    syncOrderTypes();
+    $('db-report-order-panel').hidden = false;
+    $('db-report-overview').innerHTML=[['Orders booked',report.summary,'By order date'],['Invoiced sales',report.invoiced?.summary,'By invoice date'],['Uninvoiced orders',report.uninvoiced?.summary,'Booked in this period; not yet invoiced']].map(([title,s,note])=>`<section><span>${title}</span><strong>${money(s?.grossSales)}</strong><p>${numeric(s?.orderCount)} orders · Inc VAT</p></section>`).join('');
+    renderHealth(); renderContributions(); renderGraph(); renderOrders();
+    detailObserver?.disconnect();
+    if (data.ordersDeferred && data.ordersDetailsState !== 'error') detailObserver?.observe($('db-report-order-panel'));
+  }
+  function syncOrderTypes() {
     const priorType = $('db-report-order-type').value;
     $('db-report-order-type').innerHTML = '<option value="">All types</option>' + [...new Set([...(data.orders || []),...(data.invoiced?.orders || [])].map(o => o.orderType || 'Other'))].sort().map(type => `<option>${escape(type)}</option>`).join('');
     $('db-report-order-type').value = priorType;
     if ($('db-report-order-type').selectedIndex < 0) $('db-report-order-type').value = '';
-    $('db-report-order-panel').hidden = false;
-    $('db-report-overview').innerHTML=[['Orders booked',report.summary,'By order date'],['Invoiced sales',report.invoiced?.summary,'By invoice date'],['Uninvoiced orders',report.uninvoiced?.summary,'Booked in this period; not yet invoiced']].map(([title,s,note])=>`<section><span>${title}</span><strong>${money(s?.netSales)}</strong><p>${numeric(s?.orderCount)} orders · Ex VAT</p></section>`).join('');
-    renderHealth(); renderContributions(); renderGraph(); renderOrders();
+  }
+  function loadOrderDetails() {
+    if (data?.ordersDeferred && requestDetails) requestDetails(data);
+  }
+  function refreshDetails(report) {
+    if (data !== report) return;
+    if (!data.ordersDeferred) detailObserver?.disconnect();
+    syncOrderTypes(); renderHealth(); renderContributions(); renderOrders(false);
   }
   const detail = (label, value) => `<div class="db-report-health-row"><span>${label}</span><strong>${value}</strong></div>`;
   function renderHealth() {
     const s = data.summary || {}, lines = numeric(s.financialLineCount), missing = numeric(s.missingCostLines), unpriced = numeric(s.missingPriceLines);
     const provisional = missing || unpriced;
-    const low = filterOrders(data.orders || [], { mode: 'low' }).length;
+    const low = data.ordersDeferred ? '—' : filterOrders(data.orders || [], { mode: 'low' }).length;
     const p = comparison?.secondary?.summary;
     $('db-report-health').innerHTML = `<section class="db-report-panel"><h3>Where your sales go</h3>${detail('Net sales',money(s.netSales))}${detail('− Recorded goods costs',money(s.costOfGoods))}${detail('= Gross profit'+(provisional?' *':''),money(s.grossProfit))}<p>Excludes VAT. Gross profit is before labour, rent and overheads. Invoice totals use current job lines, not frozen invoice snapshots. Proformas are excluded.${provisional?' * Provisional: costs or prices are missing.':''}</p></section>
       <section class="db-report-panel"><h3>Trading health</h3>${detail('Gross margin'+(provisional?' *':''),marginText(s))}${detail('Average order (net)',money(numeric(s.orderCount)?numeric(s.netSales)/numeric(s.orderCount):0))}${detail('Units sold',numeric(s.unitsSold).toLocaleString('en-GB'))}${detail('Orders below 25% margin',low)}<p>${p&&margin(s)!==null&&margin(p)!==null?`Margin change: ${(margin(s)-margin(p)).toFixed(1)} percentage points. `:''}Low-margin count excludes missing costs/prices.</p></section>
       <section class="db-report-panel"><h3>Cost coverage</h3><strong class="db-report-coverage-number">${lines?percent((lines-missing)/lines*100):'—'}</strong><p>invoiceable lines with recorded costs</p>${detail('Lines missing costs',missing)}${detail('Lines missing prices',unpriced)}<button id="db-report-review-costs" type="button" class="db-toolbar-button">Review missing costs / prices</button><p>${provisional?'Incomplete costs or prices can distort profit and margin.':'No missing cost or price values in this period.'}</p></section>`;
-    $('db-report-review-costs').addEventListener('click', () => { selected=null; $('db-report-order-search').value=''; $('db-report-order-type').value=''; $('db-report-order-filter').value='missing'; renderOrders(); $('db-report-order-filter').focus(); });
+    $('db-report-review-costs').addEventListener('click', () => { loadOrderDetails(); selected=null; $('db-report-order-search').value=''; $('db-report-order-type').value=''; $('db-report-order-filter').value='missing'; renderOrders(); $('db-report-order-filter').focus(); });
   }
   function renderContributions() {
+    if (data.ordersDeferred) {
+      for (const el of [$('db-report-customers-body'),$('db-report-types-body')]) el.innerHTML = '<tr><td colspan="3">Order history not loaded</td></tr>';
+      return;
+    }
     const orders = data.orders || [];
     const group = key => {
       const groups = new Map();
@@ -215,7 +241,7 @@
       const index=Number(target.dataset.reportBucket),x=count===1?(left+right)/2:left+index*step;
       target.addEventListener('pointerenter',()=>showHover(index,x));
       target.addEventListener('focus',()=>showHover(index,x));
-      const choose=()=>{ if (!series[index]) return; selected=series[index]; renderOrders(); hideHover(); };
+      const choose=()=>{ if (!series[index]) return; selected=series[index]; loadOrderDetails(); renderOrders(); hideHover(); };
       target.addEventListener('click',choose);
       target.addEventListener('keydown',event=>{
         if (event.key==='Escape') hideHover();
@@ -252,6 +278,16 @@
   function renderOrders(resetPage = true) {
     if (!data) return;
     if (resetPage) orderPage = 0;
+    $('db-report-order-heading').textContent=`${$('db-report-basis').selectedOptions[0].textContent}${selected?' · '+label(selected):''}`;
+    $('db-report-clear-date').hidden=!selected;
+    $('db-report-csv').disabled = Boolean(data.ordersDeferred);
+    if (data.ordersDeferred) {
+      $('db-report-order-pagination').hidden = true;
+      $('db-report-order-totals').textContent = '';
+      const loading = data.ordersDetailsState === 'loading';
+      $('db-report-orders').innerHTML = `<tr><td colspan="7">${loading ? 'Loading order history…' : '<button type="button" class="db-toolbar-button" data-report-load-orders>'+ (data.ordersDetailsState === 'error' ? 'Retry loading orders' : 'Load orders') +'</button>'}</td></tr>`;
+      return;
+    }
     const orders=visibleOrders(),s=totals(orders);
     // Lifetime history can include tens of thousands of orders. Render only one
     // page at a time, but keep search, totals, CSV and date drilldowns uncapped.
@@ -264,15 +300,15 @@
     $('db-report-order-next').disabled = orderPage >= pageCount - 1;
     $('db-report-order-page').textContent = `${orderPage + 1} / ${pageCount}`;
     $('db-report-order-heading').textContent=`${$('db-report-basis').selectedOptions[0].textContent}${selected?' · '+label(selected):''}`;
-    $('db-report-order-basis').textContent=`${comparison?'Primary period: ':''}${data.rangeLabel || ''} · ${data.periodStart} – ${data.periodEnd} · ${$('db-report-basis').value==='invoiced'?'Invoice date':'Order date'} · Internal lines excluded`;
+    $('db-report-order-basis').textContent=`${comparison?'Primary period: ':''}${data.rangeLabel || ''} · ${data.periodStart} – ${data.periodEnd} · ${$('db-report-basis').value==='invoiced'?'Invoice date (order date fallback)':'Order date'} · Internal lines excluded`;
     $('db-report-clear-date').hidden=!selected;
     const cell=(name,value)=>`<td data-label="${name}">${value}</td>`;
     $('db-report-orders').innerHTML=page.map(o=>{
       const incomplete=numeric(o.missingCostLines)||numeric(o.missingPriceLines);
-      return '<tr>'+cell('Order / date',`<strong>#${escape(o.orderNo || o.sourceOrderId)}</strong><small>${escape(o.salesAt?.slice(0,10) || '—')}</small>`)+cell('Customer / job',`${escape(o.customerName)}<small>${escape(o.jobTitle)} · ${escape(o.orderType)}</small>`)+cell('Gross sales',money(o.grossSales))+cell('Net sales',money(o.netSales))+cell('Known cost',`${money(o.costOfGoods)}${numeric(o.missingCostLines)?'<small class="db-report-warning">Missing costs</small>':''}${numeric(o.missingPriceLines)?'<small class="db-report-warning">Missing prices</small>':''}`)+cell('Gross profit',`${money(o.grossProfit)}${incomplete?' *':''}`)+cell('Margin',incomplete?'Provisional':`<span class="${margin(o)!==null&&margin(o)<25?'db-report-warning':''}">${marginText(o)}</span>`)+'</tr>';
+      return '<tr>'+cell('Order / date',`<strong>#${escape(o.orderNo || o.sourceOrderId)}</strong><small>${escape(o.salesAt?.slice(0,10) || '—')}${o.invoiceDateFallback?' · Order date fallback':''}</small>`)+cell('Customer / job',`${escape(o.customerName)}<small>${escape(o.jobTitle)} · ${escape(o.orderType)}</small>`)+cell('Gross sales',money(o.grossSales))+cell('Net sales',money(o.netSales))+cell('Known cost',`${money(o.costOfGoods)}${numeric(o.missingCostLines)?'<small class="db-report-warning">Missing costs</small>':''}${numeric(o.missingPriceLines)?'<small class="db-report-warning">Missing prices</small>':''}`)+cell('Gross profit',`${money(o.grossProfit)}${incomplete?' *':''}`)+cell('Margin',incomplete?'Provisional':`<span class="${margin(o)!==null&&margin(o)<25?'db-report-warning':''}">${marginText(o)}</span>`)+'</tr>';
     }).join('')||'<tr><td colspan="7">No orders match these filters.</td></tr>';
     const count = orders.length === activeOrders().length ? `${orders.length} orders` : `${orders.length} of ${activeOrders().length} orders`;
     $('db-report-order-totals').textContent=`${count} · Net sales ${money(s.netSales)} · Gross profit ${money(s.grossProfit)}${s.missingCostLines||s.missingPriceLines?' · * Provisional: costs or prices are missing.':''}`;
   }
-  root.DatabaseReports = { render, clear };
+  root.DatabaseReports = { render, clear, refreshDetails };
 })(typeof window === 'undefined' ? globalThis : window);

@@ -260,3 +260,6 @@
  #tab-database #db-reports-view .db-report-range-buttons .db-toolbar-button{padding-inline:2px}
  #tab-database #db-reports-view .db-report-mode-buttons .db-toolbar-button{padding-inline:5px}
 }
+
+#db-reports-view .db-reports-chart-note{font-size:12px;line-height:1.4;color:#344c59;margin:6px 0 4px;text-align:left}
+#db-reports-view .db-reports-chart-note[hidden]{display:none}
