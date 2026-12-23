@@ -71,6 +71,31 @@ app.get('/api/database/reports/customers', (_req,res) => res.json({
 }));
 app.get('/api/database/reports', (req, res) => {
   const selected = customers.find(c => c.customer_key === req.query.customer);
+  // Distinct, explicitly fictional values for comparison-card and period-picker QA.
+  const yearMatch = req.query.range === 'custom-year' && /^\d{4}$/.test(req.query.period || '');
+  const monthMatch = req.query.range === 'custom-month' && /^\d{4}-(0[1-9]|1[0-2])$/.test(req.query.period || '');
+  if (yearMatch || monthMatch) {
+    const period = String(req.query.period);
+    const year = Number(period.slice(0,4));
+    const month = monthMatch ? Number(period.slice(5,7)) : 1;
+    const periodStart = `${year}-${String(month).padStart(2,'0')}-01`;
+    const periodEnd = yearMatch ? `${year}-12-31` : new Date(Date.UTC(year,month,0)).toISOString().slice(0,10);
+    const label = yearMatch ? String(year) : new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(periodStart+'T12:00:00Z'));
+    const scale = (selected ? 1 : 9) * (yearMatch ? 12 : 1);
+    const netSales = Math.round((year % 2 ? 1028.25 : 1486.45) * scale * 100)/100;
+    const vat = Math.round(netSales*20)/100;
+    const costOfGoods = Math.round(netSales*42)/100;
+    const orderCount = (year%2?7:10)*scale;
+    const summary = {netSales, grossSales:netSales+vat, vat, costOfGoods, grossProfit:netSales-costOfGoods, orderCount};
+    const series=Array.from({length:yearMatch?12:Number(periodEnd.slice(-2))},(_,i)=>({
+      bucketStart:yearMatch?`${year}-${String(i+1).padStart(2,'0')}-01T00:00:00`:`${period}-${String(i+1).padStart(2,'0')}T00:00:00`,
+      ...(i===0?summary:{grossSales:0,netSales:0,vat:0,costOfGoods:0,grossProfit:0,orderCount:0}),
+    }));
+    return res.json({range:req.query.range, period, customerKey:selected?.customer_key||null,rangeLabel:label,rangeDescription:label,
+      grain:yearMatch?'month':'day',periodStart,periodEnd,availableYears:[2026,2025],summary,series,orders:[],topCustomers:[],orderTypes:[],
+      customerOverview:selected?{customerName:selected.business_name,last12:{netSales:2000,grossSales:2400,orderCount:4},latestOrder:{sourceOrderId:selected.latest_source_order_id,orderNo:selected.latest_order_no,orderDate:selected.latest_order_date,jobTitle:selected.latest_job_title}}:null,
+    });
+  }
   if (selected) {
     const rows = jobs.filter(j=>j.customer_id===selected.customer_id).map(j=>({
       sourceOrderId:j.source_order_id,orderNo:j.order_no,customerName:j.customer_name,jobTitle:j.job_title,

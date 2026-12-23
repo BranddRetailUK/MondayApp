@@ -3208,6 +3208,7 @@
       els.reportsChartState.innerHTML = renderDatabaseLoading('Loading financial report');
     }
     if (els.reportsKpis) {
+      els.reportsKpis.classList.toggle('is-comparison', state.reportsCompareMode !== 'none');
       els.reportsKpis.innerHTML = Array.from({ length: 6 }, () => `
         <div class="db-report-kpi db-report-loading-block"><span>&nbsp;</span><strong>&nbsp;</strong></div>
       `).join('');
@@ -3250,32 +3251,10 @@
     syncReportCustomerInput();
     syncDatabaseReportChartHeading(summary);
 
-    const metrics = [
-      { key: 'grossSales', note: 'Net plus VAT' },
-      { key: 'netSales', note: 'Before VAT' },
-      { key: 'vat', note: 'Invoice VAT' },
-      { key: 'costOfGoods', note: 'Unit cost × quantity' },
-      { key: 'grossProfit', note: `${formatReportPercent(summary.grossMarginPercent)} margin${summary.missingCostLines || summary.missingPriceLines ? ' · provisional' : ''}`, profit: reportNumber(summary.grossProfit) },
-      { key: 'orderCount', note: `${formatCurrency(reportNumber(summary.averageOrderValue))} average` },
-    ];
+    const metrics = ['grossSales', 'netSales', 'vat', 'costOfGoods', 'grossProfit', 'orderCount'];
     if (els.reportsKpis) {
-      els.reportsKpis.innerHTML = metrics.map((metric) => {
-        const definition = DATABASE_REPORT_METRICS[metric.key];
-        const selected = metric.key === state.reportsMetric;
-        const primaryLabel = comparison?.primary?.rangeLabel;
-        const secondaryLabel = comparison?.secondary?.rangeLabel;
-        const metricLabel = primaryLabel ? `${definition.label} · ${primaryLabel}` : definition.label;
-        const note = comparison
-          ? `Compared to ${secondaryLabel}: ${formatDatabaseReportMetricValue(comparison.secondary.summary?.[metric.key], definition)}`
-          : metric.note;
-        return `
-        <button class="db-report-kpi ${selected ? 'is-primary' : ''} ${metric.profit < 0 ? 'is-negative' : ''}" type="button" data-db-report-metric="${escapeAttr(metric.key)}" aria-pressed="${selected ? 'true' : 'false'}">
-          <span title="${escapeAttr(metricLabel)}">${escapeHtml(metricLabel)}</span>
-          <strong>${escapeHtml(formatDatabaseReportMetricValue(summary[metric.key], definition))}</strong>
-          <small class="${comparison ? 'db-report-kpi-comparison' : ''}" title="${escapeAttr(note)}">${escapeHtml(note)}</small>
-        </button>
-      `;
-      }).join('');
+      els.reportsKpis.classList.toggle('is-comparison', Boolean(comparison));
+      els.reportsKpis.innerHTML = metrics.map(key => renderDatabaseReportKpi(key, summary, comparison)).join('');
     }
 
     renderDatabaseReportsChart(data?.series || [], data?.grain, data?.rangeLabel, state.reportsMetric);
@@ -3293,6 +3272,26 @@
     window.DatabaseReports?.render(data, comparison, (series, grain, invoices) => {
       renderDatabaseReportsChart(series, grain, data.rangeLabel, state.reportsMetric, invoices);
     }, state.reportsMetric);
+  }
+
+  function renderDatabaseReportKpi(key, summary, comparison) {
+    const definition = DATABASE_REPORT_METRICS[key];
+    const selected = key === state.reportsMetric;
+    const formatValue = value => escapeHtml(formatDatabaseReportMetricValue(value, definition));
+    const periodValue = (report, side) => {
+      const period = report?.rangeLabel || (side === 'a' ? 'First period' : 'Second period');
+      const value = report?.summary?.[key];
+      return `<span class="db-report-kpi-period is-period-${side}"><span class="db-report-kpi-period-label"><i aria-hidden="true"></i>${escapeHtml(period)}</span><strong class="db-report-kpi-value${reportNumber(value)<0?' is-negative-value':''}">${formatValue(value)}</strong></span>`;
+    };
+    const mainValue = summary?.[key];
+    const label = comparison
+      ? `${definition.label}: ${comparison.primary.rangeLabel} ${formatDatabaseReportMetricValue(comparison.primary.summary?.[key],definition)}; ${comparison.secondary.rangeLabel} ${formatDatabaseReportMetricValue(comparison.secondary.summary?.[key],definition)}`
+      : `${definition.label}: ${formatDatabaseReportMetricValue(mainValue,definition)}`;
+    return `<button class="db-report-kpi${selected?' is-primary':''}" type="button" data-db-report-metric="${escapeAttr(key)}" aria-pressed="${selected}" aria-label="${escapeAttr(label)}">
+      <span class="db-report-kpi-title">${escapeHtml(definition.label)}</span>
+      ${comparison ? `<span class="db-report-kpi-periods">${periodValue(comparison.primary,'a')}${periodValue(comparison.secondary,'b')}</span>`
+        : `<strong class="db-report-kpi-value${reportNumber(mainValue)<0?' is-negative-value':''}">${formatValue(mainValue)}</strong>`}
+    </button>`;
   }
 
   function renderDatabaseReportsTopCustomer(customers, topOrder, summary) {

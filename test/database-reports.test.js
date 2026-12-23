@@ -245,3 +245,26 @@ test('hover always includes the selected graph metric with relevant warnings but
  assert.equal(hoverSummary(p,{metric:'orderCount',invoiceOnly:true}).warning,'');
  assert.deepEqual(hoverSummary(null),{rows:[],warning:''});
 });
+
+test('comparison KPI cards display both figures equally prominently with actual labels and preserve metric selection',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const js=fs.readFileSync(require.resolve('../public/database.js'),'utf8');
+ const escape=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+ const c=vm.createContext({state:{reportsMetric:'netSales'},DATABASE_REPORT_METRICS:{netSales:{label:'Net sales',currency:true}},
+  formatDatabaseReportMetricValue:v=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP'}).format(Number(v)||0),
+  reportNumber:Number,escapeHtml:escape,escapeAttr:escape});
+ const start=js.indexOf('  function renderDatabaseReportKpi(');
+ vm.runInContext(js.slice(start,js.indexOf('  function renderDatabaseReportsTopCustomer(',start)),c);
+ const comparison={primary:{rangeLabel:'2025',summary:{netSales:123456.78}},secondary:{rangeLabel:'2026',summary:{netSales:987654.32}}};
+ const card=c.renderDatabaseReportKpi('netSales',comparison.primary.summary,comparison);
+ assert.match(card,/aria-pressed="true"/);
+ assert.match(card,/data-db-report-metric="netSales"/);
+ assert.match(card,/is-period-a[^]*2025[^]*class="db-report-kpi-value">£123,456.78/);
+ assert.match(card,/is-period-b[^]*2026[^]*class="db-report-kpi-value">£987,654.32/);
+ assert.doesNotMatch(card,/<small|Compared to/);
+ const single=c.renderDatabaseReportKpi('netSales',{netSales:90},null);
+ assert.match(single,/class="db-report-kpi-value">£90.00/);
+ assert.doesNotMatch(single,/db-report-kpi-period/);
+ const negative=c.renderDatabaseReportKpi('netSales',{netSales:50},{primary:{rangeLabel:'September 2025',summary:{netSales:50}},secondary:{rangeLabel:'November 2026',summary:{netSales:-20}}});
+ assert.match(negative,/September 2025[^]*November 2026[^]*class="db-report-kpi-value is-negative-value">-£20.00/);
+});
