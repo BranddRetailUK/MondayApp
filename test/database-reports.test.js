@@ -268,3 +268,48 @@ test('comparison KPI cards display both figures equally prominently with actual 
  const negative=c.renderDatabaseReportKpi('netSales',{netSales:50},{primary:{rangeLabel:'September 2025',summary:{netSales:50}},secondary:{rangeLabel:'November 2026',summary:{netSales:-20}}});
  assert.match(negative,/September 2025[^]*November 2026[^]*class="db-report-kpi-value is-negative-value">-£20.00/);
 });
+
+test('financial KPI chart axis stays the same for gross, net, VAT, costs and profit, with a separate order scale',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const js=fs.readFileSync(require.resolve('../public/database.js'),'utf8');
+ const currencyKeys=['grossSales','netSales','vat','costOfGoods','grossProfit'];
+ const c=vm.createContext({DATABASE_REPORT_METRICS:Object.fromEntries([...currencyKeys.map(k=>[k,{currency:true}]),['orderCount',{currency:false}]]),reportNumber:v=>Number.isFinite(Number(v))?Number(v):0});
+ const start=js.indexOf('  function reportMetricAxisBounds(');
+ vm.runInContext(js.slice(start,js.indexOf('  function reportChartLabelIndexes(',start)),c);
+ const gross={grossSales:30000,netSales:25000,vat:5000,costOfGoods:15000,grossProfit:10000,orderCount:100};
+ const rows=[gross,{grossSales:1000,netSales:833,vat:167,costOfGoods:500,grossProfit:333,orderCount:4}];
+ const bounds=key=>JSON.parse(JSON.stringify(c.reportMetricAxisBounds(key,rows)));
+ assert.deepEqual(bounds('grossSales'),{min:0,max:30000});
+ for(const key of currencyKeys) assert.deepEqual(bounds(key),bounds('grossSales'));
+ assert.deepEqual(bounds('orderCount'),{min:0,max:100});
+ assert.equal((gross.vat-bounds('vat').min)/(bounds('vat').max-bounds('vat').min),1/6);
+ const compared=[{grossSales:45000,netSales:38000,vat:7000,costOfGoods:50000,grossProfit:-12000,orderCount:200}];
+ const a=c.reportMetricAxisBounds('netSales',rows,compared),b=c.reportMetricAxisBounds('vat',rows,compared);
+ assert.equal(a.max,b.max);assert.equal(a.min,b.min);assert.ok(a.max>=50000);assert.ok(a.min<=-12000);
+ assert.equal(c.reportMetricAxisBounds('orderCount',rows,compared).max,200);
+ const cropped=c.reportMetricAxisBounds('vat',[rows[1]]);
+ assert.ok(cropped.max<bounds('vat').max);
+ assert.ok(c.reportMetricAxisBounds('vat',[]).max>0);
+ assert.match(js,/reportMetricAxisBounds\(normalizedMetricKey, series, invoiceSeries\)/);
+ assert.match(js,/reportMetricAxisBounds\(normalizedMetricKey, primarySeries, secondarySeries\)/);
+});
+
+test('chart headings identify the period and daily axis labels omit repeated month names',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const js=fs.readFileSync(require.resolve('../public/database.js'),'utf8');
+ const c=vm.createContext({formatReportBucketLabel:(value,grain)=>grain==='month'?'Dec 26':'12:00'});
+ vm.runInContext(js.slice(js.indexOf('  function reportChartHeading('),js.indexOf('  function reportMetricAxisBounds(')),c);
+ assert.equal(c.reportChartHeading('Gross sales',{range:'custom-month',rangeLabel:'December 2026'}),'Gross sales · Monthly · December 2026');
+ assert.equal(c.reportChartHeading('Net sales',{range:'weekly',rangeLabel:'Weekly',periodStart:'2026-12-28',periodEnd:'2027-01-03'}),'Net sales · Weekly · 28 Dec 2026 – 3 Jan 2027');
+ assert.equal(c.reportChartHeading('VAT',{range:'daily',rangeLabel:'Daily',periodStart:'2026-12-23',periodEnd:'2026-12-23'}),'VAT · Daily · 23 Dec 2026');
+ assert.equal(c.reportChartHeading('Orders',null,{primary:{rangeLabel:'2025'},secondary:{rangeLabel:'2026'}}),'Orders · 2025 vs 2026');
+ assert.equal(c.reportChartHeading('Net sales',{range:'custom-year',rangeLabel:'2026'}),'Net sales · Yearly · 2026');
+ const points=[{bucketStart:'2026-12-31T00:00:00'},{bucketStart:'2027-01-01T00:00:00'}];
+ assert.equal(c.formatReportChartBucketLabel(points,0,'day'),'31');
+ assert.equal(c.formatReportChartBucketLabel(points,1,'day'),'1');
+ assert.equal(c.formatReportChartBucketLabel(points,0,'month'),'Dec 26');
+ assert.equal(c.formatReportChartBucketLabel(points,0,'hour'),'12:00');
+ const enhancement=fs.readFileSync(require.resolve('../public/database-reports.js'),'utf8');
+ assert.doesNotMatch(enhancement,/db-report-group|Graph grouping/);
+ assert.match(enhancement,/draw\(series, data.grain, data.invoiced\?\.series \|\| \[\]\)/);
+});

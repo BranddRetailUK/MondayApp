@@ -77,7 +77,7 @@
     const keys = [key];
     if (!invoiceOnly) {
       // Yearly/YTD/rolling 12 months are monthly buckets. A monthly
-      // report with day buckets and calendar-week grouping stay compact.
+      // report with day buckets stays compact.
       if (key !== 'netSales' && key !== 'grossSales') keys.push('netSales');
       if (key !== 'orderCount') keys.push('orderCount');
       if (grain === 'month') {
@@ -106,13 +106,12 @@
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   const $ = id => document.getElementById(id);
-  let data, comparison, draw, chartMetric = 'netSales', series = [], selected = null, weekly = false, mounted = false, lastSelection = '';
+  let data, comparison, draw, chartMetric = 'netSales', series = [], selected = null, mounted = false, lastSelection = '';
   function mount() {
     if (mounted) return;
     const chartPanel = document.querySelector('#db-reports-view .db-report-chart-panel');
     if (!chartPanel) return;
     chartPanel.insertAdjacentHTML('beforebegin', '<div id="db-report-overview" class="db-report-overview"></div>');
-    chartPanel.insertAdjacentHTML('beforebegin', `<div class="db-report-explore"><label>Graph grouping <select id="db-report-group"><option value="default">By period</option><option value="week">Calendar week</option></select></label></div>`);
     $('db-reports-chart-wrap').insertAdjacentHTML('beforeend', '<div id="db-report-hover" role="status" class="db-report-hover" hidden></div>');
     $('db-reports-kpis').insertAdjacentHTML('beforebegin','<h3 class="db-report-breakdown-title">Orders booked</h3>');
     $('db-reports-kpis').insertAdjacentHTML('afterend', `<details class="db-report-detail-toggle"><summary>Costs, margins and data quality</summary><div id="db-report-health" class="db-report-health"></div></details>`);
@@ -124,7 +123,6 @@
       <div id="db-report-order-totals" role="status"></div></section>`);
     const insights=document.querySelector('#db-reports-view .db-report-insights');
     if(insights){const details=document.createElement('details');details.className='db-report-detail-toggle db-report-contributions-toggle';details.innerHTML='<summary>Customers and order types</summary>';insights.before(details);details.append(insights);}
-    $('db-report-group').addEventListener('change', () => { weekly = $('db-report-group').value === 'week'; selected = null; renderGraph(); renderOrders(); });
     $('db-report-clear-date').addEventListener('click', () => { selected = null; renderOrders(); });
     for (const id of ['db-report-order-type', 'db-report-order-filter', 'db-report-basis']) $(id).addEventListener('change', renderOrders);
     $('db-report-order-search').addEventListener('input', renderOrders);
@@ -146,8 +144,6 @@
     $('db-report-orders').replaceChildren();
     $('db-report-order-totals').textContent = '';
     $('db-report-order-panel').hidden = true;
-    $('db-report-group').disabled = true;
-    $('db-report-group').closest('.db-report-explore').hidden = true;
   }
   function render(report, compared, renderChart, metric = 'netSales') {
     mount(); if (!mounted) return;
@@ -161,12 +157,6 @@
     $('db-report-order-type').innerHTML = '<option value="">All types</option>' + [...new Set([...(data.orders || []),...(data.invoiced?.orders || [])].map(o => o.orderType || 'Other'))].sort().map(type => `<option>${escape(type)}</option>`).join('');
     $('db-report-order-type').value = priorType;
     if ($('db-report-order-type').selectedIndex < 0) $('db-report-order-type').value = '';
-    const canGroup = data.grain === 'day' && !comparison;
-    $('db-report-group').disabled = !canGroup;
-    $('db-report-group').closest('.db-report-explore').hidden = !canGroup;
-    $('db-report-group').title = canGroup ? 'Monday–Sunday; edge weeks include selected dates only' : 'Calendar weeks are available for a single daily-bucket period. Comparisons retain aligned dates.';
-    if (!canGroup) weekly = false;
-    $('db-report-group').value = weekly ? 'week' : 'default';
     $('db-report-order-panel').hidden = false;
     $('db-report-overview').innerHTML=[['Orders booked',report.summary,'By order date'],['Invoiced sales',report.invoiced?.summary,'By invoice date'],['Uninvoiced orders',report.uninvoiced?.summary,'Booked in this period; not yet invoiced']].map(([title,s,note])=>`<section><span>${title}</span><strong>${money(s?.netSales)}</strong><p>${numeric(s?.orderCount)} orders · Ex VAT</p></section>`).join('');
     renderHealth(); renderContributions(); renderGraph(); renderOrders();
@@ -205,15 +195,10 @@
   function hideHover() { if ($('db-report-hover')) $('db-report-hover').hidden=true; $('db-report-crosshair')?.setAttribute('visibility','hidden'); }
   function renderGraph() {
     hideHover();
-    series = weekly ? groupWeeks(data.series || []) : (data.series || []);
-    draw(series, weekly ? 'week' : data.grain, weekly ? groupWeeks(data.invoiced?.series || []) : data.invoiced?.series || []);
+    series = data.series || [];
+    draw(series, data.grain, data.invoiced?.series || []);
     const svg = $('db-reports-chart'), other = comparison?.secondary?.series || [], count=Math.max(series.length,other.length);
     if (!count) return;
-    if (weekly) {
-      const labels=svg.querySelectorAll('.db-report-chart-x-label');
-      labels.forEach((node,i) => { if(series[i]) node.textContent=`${date(series[i].bucketStart).getUTCDate()}–${new Date(date(series[i].bucketEnd).getTime()-86400000).getUTCDate()}`; });
-      $('db-reports-chart-subtitle').textContent='Calendar weeks · Monday–Sunday · Edge weeks use selected dates only';
-    }
     svg.setAttribute('role','group');
     const left=68,right=878,step=count>1?(right-left)/(count-1):right-left;
     svg.insertAdjacentHTML('beforeend', `<line id="db-report-crosshair" x1="0" x2="0" y1="14" y2="194" stroke="#383399" stroke-dasharray="4 3" visibility="hidden"/>`+Array.from({length:count},(_,i)=>{
@@ -235,8 +220,8 @@
     });
   }
   function showHover(index,x) {
-    const point=series[index], other=comparison?.secondary?.series?.[index] || (weekly?groupWeeks(data.invoiced?.series||[]):data.invoiced?.series||[])[index];
-    const grain = weekly ? 'week' : data.grain;
+    const point=series[index], other=comparison?.secondary?.series?.[index] || (data.invoiced?.series || [])[index];
+    const grain = data.grain;
     const info = (p, title, invoiceOnly = false) => {
       if (!p) return `<section><h4>${escape(title)}</h4><p>No matching date</p></section>`;
       const summary = hoverSummary(p, {metric: chartMetric, grain, invoiceOnly});

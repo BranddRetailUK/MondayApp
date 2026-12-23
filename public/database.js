@@ -3249,7 +3249,7 @@
     if (els.reportsStatus) els.reportsStatus.textContent = '';
     renderReportCustomerOverview(data);
     syncReportCustomerInput();
-    syncDatabaseReportChartHeading(summary);
+    syncDatabaseReportChartHeading(summary, data);
 
     const metrics = ['grossSales', 'netSales', 'vat', 'costOfGoods', 'grossProfit', 'orderCount'];
     if (els.reportsKpis) {
@@ -3316,11 +3316,11 @@
     `;
   }
 
-  function syncDatabaseReportChartHeading(summary) {
+  function syncDatabaseReportChartHeading(summary, data = null) {
     const metricKey = normalizeDatabaseReportMetric(state.reportsMetric);
     const metric = DATABASE_REPORT_METRICS[metricKey];
     const comparison = state.reportsComparisonData;
-    if (els.reportsChartTitle) els.reportsChartTitle.textContent = `${metric.label} ${comparison ? 'comparison' : 'over time'}`;
+    if (els.reportsChartTitle) els.reportsChartTitle.textContent = reportChartHeading(metric.label, data, comparison);
     if (els.reportsChartSubtitle) {
       els.reportsChartSubtitle.textContent = comparison
         ? `${comparison.primary.rangeLabel} against ${comparison.secondary.rangeLabel}`
@@ -3386,8 +3386,7 @@
     const metric = DATABASE_REPORT_METRICS[normalizedMetricKey];
     const values = series.map((point) => reportNumber(point[normalizedMetricKey]));
     const invoiceValues=invoiceSeries.map(point=>reportNumber(point[normalizedMetricKey]));
-    const allValues=[...values,...invoiceValues];
-    const bounds = metric.currency ? reportAxisBounds(allValues, 4) : reportCountAxisBounds(allValues, 4);
+    const bounds = reportMetricAxisBounds(normalizedMetricKey, series, invoiceSeries);
     const xFor = (index) => series.length === 1
       ? margin.left + (plotWidth / 2)
       : margin.left + (index / (series.length - 1)) * plotWidth;
@@ -3464,8 +3463,7 @@
     const metric = DATABASE_REPORT_METRICS[normalizedMetricKey];
     const primaryValues = primarySeries.map((point) => reportNumber(point[normalizedMetricKey]));
     const secondaryValues = secondarySeries.map((point) => reportNumber(point[normalizedMetricKey]));
-    const allValues = [...primaryValues, ...secondaryValues];
-    const bounds = metric.currency ? reportAxisBounds(allValues, 4) : reportCountAxisBounds(allValues, 4);
+    const bounds = reportMetricAxisBounds(normalizedMetricKey, primarySeries, secondarySeries);
     const xFor = (index) => pointCount === 1
       ? margin.left + (plotWidth / 2)
       : margin.left + (index / (pointCount - 1)) * plotWidth;
@@ -3530,17 +3528,48 @@
       .format(new Date(Date.UTC(2020, index, 1)));
   }
 
+  function reportChartHeading(metricLabel, report, comparison) {
+    if (comparison) return `${metricLabel} · ${comparison.primary.rangeLabel} vs ${comparison.secondary.rangeLabel}`;
+    if (!report) return `${metricLabel} over time`;
+    const start = String(report.periodStart || '').slice(0, 10);
+    const end = String(report.periodEnd || '').slice(0, 10);
+    const dateLabel = (value, options) => {
+      const date = new Date(value + 'T00:00:00Z');
+      return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' }).format(date);
+    };
+    const days = { day: 'numeric', month: 'short', year: 'numeric' };
+    const sameYear = start.slice(0, 4) === end.slice(0, 4);
+    const dates = start && end && start !== end
+      ? `${dateLabel(start, sameYear ? {day:'numeric',month:'short'} : days)} – ${dateLabel(end,days)}`
+      : dateLabel(start || end, days);
+    let period = report.rangeLabel || 'Selected period';
+    if (report.range === 'custom-month') period = `Monthly · ${report.rangeLabel}`;
+    else if (report.range === 'custom-year') period = `Yearly · ${report.rangeLabel}`;
+    else if (dates) period = `${period} · ${dates}`;
+    return `${metricLabel} · ${period}`;
+  }
+
   function formatReportChartBucketLabel(series, index, grain) {
     const value = series[index]?.bucketStart;
-    if (grain !== 'day' || series.length <= 14) return formatReportBucketLabel(value, grain);
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return String(value || '');
-    const day = new Intl.DateTimeFormat('en-GB', { day: '2-digit' }).format(date);
-    if (index === 0 || date.getDate() === 1) {
-      const month = new Intl.DateTimeFormat('en-GB', { month: 'short' }).format(date);
-      return `${day} ${month}`;
+    if (grain !== 'day') return formatReportBucketLabel(value, grain);
+    // The heading identifies the dates/month: the axis needs only day numbers.
+    // Report timestamps are London wall-clock values; preserve the calendar day.
+    const match = String(value || '').match(/^\d{4}-\d{2}-(\d{2})/);
+    return match ? String(Number(match[1])) : String(value || '');
+  }
+
+  function reportMetricAxisBounds(metricKey, ...plottedSeries) {
+    const rows = plottedSeries.flat();
+    // All currency metrics share the extent of the current plotted buckets,
+    // including the comparison/invoiced line and any negative values.
+    // Orders are counts, so they intentionally use a separate numeric axis.
+    if (!DATABASE_REPORT_METRICS[metricKey]?.currency) {
+      return reportCountAxisBounds(rows.map(point => reportNumber(point.orderCount)), 4);
     }
-    return day;
+    const financialKeys = Object.keys(DATABASE_REPORT_METRICS)
+      .filter(key => DATABASE_REPORT_METRICS[key].currency);
+    const values = rows.flatMap(point => financialKeys.map(key => reportNumber(point[key])));
+    return reportAxisBounds(values, 4);
   }
 
   function reportAxisBounds(values, tickCount) {
