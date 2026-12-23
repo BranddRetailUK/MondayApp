@@ -313,3 +313,19 @@ test('chart headings identify the period and daily axis labels omit repeated mon
  assert.doesNotMatch(enhancement,/db-report-group|Graph grouping/);
  assert.match(enhancement,/draw\(series, data.grain, data.invoiced\?\.series \|\| \[\]\)/);
 });
+
+test('customer latest order is an unboxed order number with an accessible clickable action',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const js=fs.readFileSync(require.resolve('../public/database.js'),'utf8');
+ const panel={innerHTML:'',hidden:true,replaceChildren(){this.innerHTML='';}};
+ const c=vm.createContext({els:{reportsCustomerOverview:panel},escapeHtml:String,escapeAttr:String,formatCurrency:v=>'£'+v,formatNumber:String,reportNumber:Number});
+ vm.runInContext(js.slice(js.indexOf('  function renderReportCustomerOverview('),js.indexOf('  function syncReportRangeButtons(')),c);
+ c.renderReportCustomerOverview({customerOverview:{last12:{grossSales:120,netSales:100,orderCount:1},latestOrder:{sourceOrderId:123,orderNo:456,orderDate:'2026-12-23',jobTitle:'Shirts'}}});
+ assert.match(panel.innerHTML,/class="db-control-link db-report-latest-order" data-db-report-latest-order="123" aria-label="Open order 456">456<\/button>/);
+ assert.doesNotMatch(panel.innerHTML,/>#456</);
+ const css=fs.readFileSync(require.resolve('../public/database-reports.css'),'utf8');
+ assert.match(css,/\.db-report-latest-order\{[^}]*background:transparent;[^}]*border:0;[^}]*padding:0;[^}]*box-shadow:none/);
+ c.renderReportCustomerOverview(null);
+ assert.equal(panel.hidden,true);
+ assert.equal(panel.innerHTML,'');
+});

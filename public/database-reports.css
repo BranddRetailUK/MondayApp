@@ -119,6 +119,8 @@
 #db-reports-view .db-report-customer-overview section{min-width:0;padding:13px;background:#ffffef;border:1px solid #b7c6cc;border-radius:6px}
 #db-reports-view .db-report-customer-overview span,#db-reports-view .db-report-customer-overview small{display:block;font-size:13px;overflow-wrap:anywhere}
 #db-reports-view .db-report-customer-overview strong,#db-reports-view .db-report-customer-overview .db-control-link{display:block;font-size:24px;margin:6px 0;color:#383399;font-weight:bold}
+#db-reports-view .db-report-customer-overview .db-report-latest-order{appearance:none;background:transparent;border:0;padding:0;box-shadow:none;line-height:1.25;text-align:left;cursor:pointer;text-decoration:none;overflow-wrap:anywhere;max-width:100%}
+#db-reports-view .db-report-customer-overview .db-report-latest-order:hover{text-decoration:underline}
 #db-reports-view.is-customer-report .db-report-insights,#db-reports-view.is-customer-report .db-report-overview{display:none}
 @media(max-width:720px),(max-width:960px) and (max-height:520px){
  #db-reports-view .db-report-customer-picker label{flex:1 1 100%}

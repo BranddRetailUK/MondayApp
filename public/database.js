@@ -2892,7 +2892,7 @@
     const latest = overview.latestOrder;
     panel.innerHTML = `<section><span>Booked spend · last 12 months (inc VAT)</span><strong>${escapeHtml(formatCurrency(reportNumber(rolling.grossSales)))}</strong><small>${escapeHtml(formatNumber(rolling.orderCount || 0))} orders · ${escapeHtml(formatCurrency(reportNumber(rolling.netSales)))} ex VAT${rolling.missingPriceLines ? ' · missing prices' : ''}</small></section>
       <section><span>Latest order</span>${latest
-        ? `<button type="button" class="db-control-link" data-db-report-latest-order="${escapeAttr(latest.sourceOrderId)}">#${escapeHtml(latest.orderNo || latest.sourceOrderId)}</button><small>${escapeHtml(latest.orderDate ? new Date(latest.orderDate+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}) : '')}${latest.jobTitle ? ' · '+escapeHtml(latest.jobTitle) : ''}</small>`
+        ? `<button type="button" class="db-control-link db-report-latest-order" data-db-report-latest-order="${escapeAttr(latest.sourceOrderId)}" aria-label="Open order ${escapeAttr(latest.orderNo || latest.sourceOrderId)}">${escapeHtml(latest.orderNo || latest.sourceOrderId)}</button><small>${escapeHtml(latest.orderDate ? new Date(latest.orderDate+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}) : '')}${latest.jobTitle ? ' · '+escapeHtml(latest.jobTitle) : ''}</small>`
         : '<strong>No orders</strong>'}</section>`;
   }
 
