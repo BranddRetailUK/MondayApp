@@ -22,7 +22,7 @@
   const DATABASE_STATUS_UPDATES_POLL_MS = 5000;
   const DATABASE_CUSTOMER_SORTS = new Set(['recent', 'active', 'az', 'za']);
   const DATABASE_STYLE_SORTS = new Set(['most-used', 'highest-price', 'lowest-price', 'az', 'za']);
-  const DATABASE_REPORT_RANGES = new Set(['daily', 'weekly', 'monthly', 'yearly', 'mtd', 'ytd', 'last12', 'alltime']);
+  const DATABASE_REPORT_RANGES = new Set(['daily', 'weekly', 'monthly', 'yearly', 'mtd', 'ytd', 'alltime']);
   const DATABASE_REPORT_COMPARE_MODES = new Set(['month', 'year']);
   const DATABASE_RESTRICTED_HOME_USERS = new Set(['ultimate packing', 'lubos svorad']);
   const DATABASE_RESTRICTED_HOME_VIEWS = new Set(['reports', 'stock-ordering', 'to-invoice', 'users']);
@@ -1595,6 +1595,8 @@
   }
 
   function normalizeDatabaseReportRange(range) {
+    // Previously saved rolling-12-month selections now open All time.
+    if (range === 'last12') return 'alltime';
     return DATABASE_REPORT_RANGES.has(range) ? range : 'ytd';
   }
 
@@ -2867,7 +2869,7 @@
     state.reportsCustomerKey = key;
     if (key) {
       state.reportsCustomerPanelOpen = true;
-      if (!previous) state.reportsRange = 'last12';
+      if (!previous) state.reportsRange = 'alltime';
     }
     state.reportsCompareMode = 'none';
     state.reportsComparisonData = null;

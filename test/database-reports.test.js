@@ -202,16 +202,17 @@ test('customer reports scope all figures and invoice bases by exact identity, wi
  }finally{if(oldPool)require.cache[poolPath]=oldPool;else delete require.cache[poolPath];if(oldRoute)require.cache[routePath]=oldRoute;else delete require.cache[routePath];await db.close();}
 });
 
-test('customer picker defaults to real rolling 12 months and preserves selected identity through period requests',async()=>{
+test('customer picker defaults to All time and preserves selected identity through period requests',async()=>{
  const fs=require('node:fs'),vm=require('node:vm');
  const js=fs.readFileSync(require.resolve('../public/database.js'),'utf8');
  const html=fs.readFileSync(require.resolve('../public/index.html'),'utf8');
  assert.match(html,/data-db-report-customer-toggle/);
- assert.match(html,/data-db-report-range="last12">Last 12 months/);
+ assert.doesNotMatch(html,/data-db-report-range="last12"/);
+ assert.match(html,/data-db-report-range="alltime">All time/);
  const fetches=[],steps=[];
  const c=vm.createContext({
   state:{reportsCustomerKey:'',reportsRange:'ytd',reportsCompareMode:'none',reportsComparisonData:null},
-  DATABASE_REPORT_RANGES:new Set(['daily','weekly','monthly','yearly','mtd','ytd','last12']),
+  DATABASE_REPORT_RANGES:new Set(['daily','weekly','monthly','yearly','mtd','ytd','alltime']),
   URLSearchParams, syncReportCustomerPicker:()=>{},syncReportComparisonControls:()=>{},
   persistDatabaseRoute:()=>steps.push('persist'),loadDatabaseReports:async()=>steps.push('load')
  });
@@ -220,9 +221,10 @@ test('customer picker defaults to real rolling 12 months and preserves selected 
   vm.runInContext(js.slice(start,js.indexOf('\n  }',start)+4),c);
  }
  await c.selectReportCustomer('11');
- assert.equal(c.state.reportsRange,'last12');
- assert.equal(c.normalizeDatabaseReportRange(c.state.reportsRange),'last12');
- assert.equal(c.reportCustomerQuery(new URLSearchParams({range:'last12'})).toString(),'range=last12&customer=11');
+ assert.equal(c.state.reportsRange,'alltime');
+ assert.equal(c.normalizeDatabaseReportRange(c.state.reportsRange),'alltime');
+ assert.equal(c.normalizeDatabaseReportRange('last12'),'alltime');
+ assert.equal(c.reportCustomerQuery(new URLSearchParams({range:'alltime'})).toString(),'range=alltime&customer=11');
  c.state.reportsRange='monthly';
  await c.selectReportCustomer('name:a & b');
  assert.equal(c.state.reportsRange,'monthly');
@@ -417,7 +419,8 @@ test('comparison buttons and customer mode are grouped with range controls and c
  const fs=require('node:fs');
  const html=fs.readFileSync(require.resolve('../public/index.html'),'utf8');
  const top=html.slice(html.indexOf('class="db-reports-toolbar-controls"'),html.indexOf('id="db-report-compare-toolbar"'));
- assert.match(top,/data-db-report-range="last12"[\s\S]*class="db-report-customer-mode"[\s\S]*data-db-report-customer-toggle[\s\S]*data-db-report-compare-mode="month"[\s\S]*data-db-report-compare-mode="year"/);
+ assert.match(top,/class="db-report-time-group"[\s\S]*id="db-report-period-control"[\s\S]*data-db-report-range="daily"/);
+ assert.match(top,/data-db-report-range="alltime"[\s\S]*class="db-report-customer-mode"[\s\S]*data-db-report-customer-toggle[\s\S]*data-db-report-compare-mode="month"[\s\S]*data-db-report-compare-mode="year"/);
  assert.match(html,/id="db-report-compare-toolbar" class="db-report-compare-toolbar" aria-label="Compare financial periods" hidden/);
  const js=fs.readFileSync(require.resolve('../public/database.js'),'utf8');
  assert.match(js,/els.reportsCompareToolbar.hidden = mode === 'none'/);
