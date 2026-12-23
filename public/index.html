@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" href="https://res.cloudinary.com/brandduk/image/upload/v1783932861/UPC_FAV_all5bl.png" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="styles.css?v=0e9c36041ad1">
   <link rel="stylesheet" href="design-folders.css">
-  <link rel="stylesheet" href="database-reports.css?v=5fa3a4533d97">
+  <link rel="stylesheet" href="database-reports.css?v=a9fd9018eea0">
   <link rel="stylesheet" href="dashboard-visual-removal.css">
   <link rel="stylesheet" href="dtf-uploader.css">
   <script src="vendor/pdf-lib.min.js" defer></script>
@@ -39,9 +39,9 @@
   <link rel="stylesheet" href="print-exports.css">
   <link rel="stylesheet" href="database-retro.css?v=d0914106542c">
   <script src="product-size-order.js" defer></script>
-  <script src="database-reports.js?v=e27b0c8c3461" defer></script>
+  <script src="database-reports.js?v=2f46123e4220" defer></script>
   <script src="proof-links.js" defer></script>
-  <script src="database.js?v=01cafacc9d12" defer></script>
+  <script src="database.js?v=df4df2c02f35" defer></script>
   <script src="dtf-layout.js" defer></script>
   <script src="dtf-uploader.js" defer></script>
   <script src="proof-display.js" defer></script>
@@ -420,7 +420,7 @@
               <div class="db-reports-toolbar">
                 <div>
                   <div class="db-reports-title">Analytics &amp; Reports</div>
-                  <div id="db-reports-period" class="db-reports-period">Year to date</div>
+                  <div id="db-reports-period" class="db-reports-period" hidden>Year to date</div>
                 </div>
                 <div class="db-reports-toolbar-controls">
                   <div class="db-report-range-buttons" role="group" aria-label="Financial report time span">
@@ -441,9 +441,15 @@
               </div>
 
               <div id="db-report-customer-picker" class="db-report-customer-picker" hidden>
-                <label>Find customer <input type="search" id="db-report-customer-search" placeholder="Search customer name or code" autocomplete="off"></label>
-                <label>Customer <select id="db-report-customer-select" aria-label="Report customer"><option value="">All customers</option></select></label>
-                <span id="db-report-customer-status" role="status"></span>
+                <div class="db-report-customer-field">
+                  <label for="db-report-customer-search">Find customer</label>
+                  <div class="db-report-customer-input-row">
+                    <input type="search" id="db-report-customer-search" placeholder="Search customers" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="db-report-customer-results" aria-expanded="false">
+                    <button type="button" id="db-report-customer-clear" class="db-toolbar-button" hidden>Clear</button>
+                  </div>
+                  <div id="db-report-customer-results" class="db-customer-results" role="listbox" aria-label="Matching customers"></div>
+                  <span id="db-report-customer-status" role="status"></span>
+                </div>
               </div>
               <div id="db-report-customer-overview" class="db-report-customer-overview" hidden></div>
 
@@ -476,7 +482,7 @@
                 <div class="db-report-panel-heading">
                   <div class="db-report-panel-heading-copy">
                     <strong id="db-reports-chart-title">Gross sales over time</strong>
-                    <span id="db-reports-chart-subtitle">Net sales plus VAT</span>
+                    <span id="db-reports-chart-subtitle" hidden>Net sales plus VAT</span>
                   </div>
                   <div id="db-reports-chart-legend" class="db-report-chart-legend" aria-label="Comparison key" hidden></div>
                   <span id="db-reports-chart-total" class="db-report-chart-total">£0.00</span>

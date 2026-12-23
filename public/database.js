@@ -362,6 +362,10 @@
     reportsCustomerPanelOpen: false,
     reportsCustomers: null,
     reportsCustomersLoading: false,
+    reportsCustomerSearchOpen: false,
+    reportsCustomerMatches: [],
+    reportsCustomerHighlighted: -1,
+    reportsCustomerDirectoryError: '',
     reportsMetric: 'netSales',
     reportsYear: null,
     reportsMonth: '',
@@ -432,7 +436,8 @@
       reportsCustomerToggle: document.querySelector('[data-db-report-customer-toggle]'),
       reportsCustomerPicker: document.getElementById('db-report-customer-picker'),
       reportsCustomerSearch: document.getElementById('db-report-customer-search'),
-      reportsCustomerSelect: document.getElementById('db-report-customer-select'),
+      reportsCustomerResults: document.getElementById('db-report-customer-results'),
+      reportsCustomerClear: document.getElementById('db-report-customer-clear'),
       reportsCustomerStatus: document.getElementById('db-report-customer-status'),
       reportsCustomerOverview: document.getElementById('db-report-customer-overview'),
       stockOrderingHomeButton: document.querySelector('[data-db-action="stock-ordering"]'),
@@ -608,8 +613,11 @@
     els.visualModalJob?.addEventListener('change', attachActiveDatabaseVisual);
     els.visualDeleteConfirmModal?.addEventListener('click', handleDatabaseVisualDeleteConfirmationClick);
     els.reportsYear?.addEventListener('change', handleReportYearChange);
-    els.reportsCustomerSearch?.addEventListener('input', renderReportCustomerOptions);
-    els.reportsCustomerSelect?.addEventListener('change', () => selectReportCustomer(els.reportsCustomerSelect.value));
+    els.reportsCustomerSearch?.addEventListener('input', handleReportCustomerInput);
+    els.reportsCustomerSearch?.addEventListener('focus', handleReportCustomerFocus);
+    els.reportsCustomerSearch?.addEventListener('keydown', handleReportCustomerKeydown);
+    els.reportsCustomerResults?.addEventListener('click', handleReportCustomerResultClick);
+    els.reportsCustomerClear?.addEventListener('click', clearReportCustomer);
     els.reportsCompareMonthNameA?.addEventListener('change', handleReportComparisonInputChange);
     els.reportsCompareMonthYearA?.addEventListener('change', handleReportComparisonInputChange);
     els.reportsCompareMonthNameB?.addEventListener('change', handleReportComparisonInputChange);
@@ -1413,6 +1421,7 @@
       state.reportsRange = normalizeDatabaseReportRange(route.reportsRange);
       state.reportsCustomerKey = typeof route.reportsCustomerKey === 'string' ? route.reportsCustomerKey : '';
       state.reportsCustomerPanelOpen = Boolean(state.reportsCustomerKey || route.reportsCustomerPanelOpen);
+      state.reportsCustomerSearchOpen = false;
       state.reportsMetric = normalizeDatabaseReportMetric(route.reportsMetric);
       state.reportsYear = normalizeDatabaseReportYear(route.reportsYear);
       state.reportsMonth = normalizeDatabaseReportMonth(route.reportsMonth);
@@ -2683,45 +2692,158 @@
     }
     if (els.reportsCustomerPicker) els.reportsCustomerPicker.hidden = !open;
     els.reportsCustomerPicker?.closest('.db-reports-view')?.classList.toggle('is-customer-report', Boolean(state.reportsCustomerKey));
+    syncReportCustomerInput();
     renderReportCustomerOptions();
   }
 
   async function loadReportCustomers() {
     if (state.reportsCustomers || state.reportsCustomersLoading) return;
     state.reportsCustomersLoading = true;
+    state.reportsCustomerDirectoryError = '';
     renderReportCustomerOptions();
     try {
       const data = await fetchJson('/api/database/reports/customers');
       state.reportsCustomers = Array.isArray(data.customers) ? data.customers : [];
     } catch (err) {
-      if (els.reportsCustomerStatus) els.reportsCustomerStatus.textContent = err.message || 'Customer list unavailable';
+      state.reportsCustomerDirectoryError = 'Customer list unavailable. Reopen Customer to retry.';
     } finally {
       state.reportsCustomersLoading = false;
+      syncReportCustomerInput();
       renderReportCustomerOptions();
     }
   }
 
+  function normalizeReportCustomerText(value) {
+    return String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
+      .toLocaleLowerCase('en-GB').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  }
+
+  function matchReportCustomers(customers, query) {
+    const needle = normalizeReportCustomerText(query);
+    if (!needle) return [];
+    const compact = needle.replace(/ /g, '');
+    const tokens = needle.split(' ');
+    return customers.map(customer => {
+      const name = normalizeReportCustomerText(customer.name);
+      const code = normalizeReportCustomerText(customer.code);
+      const combined = name + ' ' + code;
+      const compactName = name.replace(/ /g, ''), compactCode = code.replace(/ /g, '');
+      const score = name === needle || code === needle || compactName === compact || compactCode === compact ? 0
+        : name.startsWith(needle) || code.startsWith(needle) || compactName.startsWith(compact) || compactCode.startsWith(compact) ? 1
+        : name.includes(needle) || code.includes(needle) || compactName.includes(compact) || compactCode.includes(compact) ? 2
+        : tokens.every(token => token.length >= 2 && combined.includes(token)) ? 3 : Infinity;
+      return {customer, score};
+    }).filter(row => Number.isFinite(row.score))
+      .sort((a,b) => a.score-b.score || String(a.customer.name).localeCompare(String(b.customer.name), 'en-GB')
+        || String(a.customer.key).localeCompare(String(b.customer.key)))
+      .map(row => row.customer);
+  }
+
+  function syncReportCustomerInput() {
+    if (!els.reportsCustomerSearch) return;
+    if (els.reportsCustomerClear) els.reportsCustomerClear.hidden = !state.reportsCustomerKey;
+    if (state.reportsCustomerSearchOpen) return;
+    const selected = (state.reportsCustomers || []).find(c => String(c.key) === state.reportsCustomerKey);
+    els.reportsCustomerSearch.value = state.reportsCustomerKey
+      ? selected?.name || state.reportsData?.customerOverview?.customerName || 'Selected customer'
+      : '';
+  }
+
+  function handleReportCustomerFocus() {
+    els.reportsCustomerSearch?.select();
+    handleReportCustomerInput();
+  }
+
+  function handleReportCustomerInput() {
+    state.reportsCustomerSearchOpen = true;
+    state.reportsCustomerHighlighted = -1;
+    renderReportCustomerOptions();
+  }
+
+  function closeReportCustomerResults(restore = true) {
+    state.reportsCustomerSearchOpen = false;
+    state.reportsCustomerHighlighted = -1;
+    if (restore) syncReportCustomerInput();
+    renderReportCustomerOptions();
+  }
+
   function renderReportCustomerOptions() {
-    if (!els.reportsCustomerSelect) return;
-    const query = (els.reportsCustomerSearch?.value || '').trim().toLocaleLowerCase('en-GB');
-    const key = state.reportsCustomerKey;
-    const customers = state.reportsCustomers || [];
-    const matches = customers.filter(c => String(c.key) === key
-      || [c.name, c.code].join(' ').toLocaleLowerCase('en-GB').includes(query));
-    const missing = key && !matches.some(c => String(c.key) === key);
-    els.reportsCustomerSelect.innerHTML = '<option value="">All customers</option>'
-      + (missing ? `<option value="${escapeAttr(key)}">Selected customer</option>` : '')
-      + matches.map(c => `<option value="${escapeAttr(c.key)}">${escapeHtml(c.name)}${c.code ? ' · '+escapeHtml(c.code) : (/^-?\d+$/.test(c.key) ? ' · #'+escapeHtml(c.key) : '')}</option>`).join('');
-    els.reportsCustomerSelect.value = key;
-    els.reportsCustomerSelect.disabled = state.reportsCustomersLoading;
-    if (els.reportsCustomerStatus) {
-      if (state.reportsCustomersLoading) els.reportsCustomerStatus.textContent = 'Loading customers…';
-      else if (state.reportsCustomers) els.reportsCustomerStatus.textContent = matches.length || !query ? '' : 'No matching customers';
+    const input = els.reportsCustomerSearch;
+    const results = els.reportsCustomerResults;
+    if (!input || !results) return;
+    const query = input.value.trim();
+    const open = Boolean(state.reportsCustomerPanelOpen && state.reportsCustomerSearchOpen && query);
+    const matches = open ? matchReportCustomers(state.reportsCustomers || [], query) : [];
+    state.reportsCustomerMatches = matches.slice(0, 30);
+    if (state.reportsCustomerHighlighted >= state.reportsCustomerMatches.length) state.reportsCustomerHighlighted = -1;
+    input.setAttribute('aria-expanded', String(open));
+    results.classList.toggle('open', open);
+    if (!open) {
+      results.replaceChildren();
+      input.removeAttribute('aria-activedescendant');
+    } else {
+      results.innerHTML = state.reportsCustomerMatches.map((c, i) =>
+        `<button type="button" id="db-report-customer-option-${i}" tabindex="-1" class="db-customer-result${i===state.reportsCustomerHighlighted?' active':''}" role="option" aria-selected="${i===state.reportsCustomerHighlighted}" data-db-report-customer-index="${i}">
+          <span class="db-customer-result-name">${highlightMatch(c.name, query)}</span>
+        </button>`).join('')
+        || `<div class="db-customer-result-empty">${state.reportsCustomersLoading ? 'Loading customers…' : state.reportsCustomerDirectoryError ? escapeHtml(state.reportsCustomerDirectoryError) : 'No matching customers'}</div>`;
+      if (state.reportsCustomerHighlighted >= 0) {
+        input.setAttribute('aria-activedescendant', 'db-report-customer-option-' + state.reportsCustomerHighlighted);
+      } else input.removeAttribute('aria-activedescendant');
     }
+    if (els.reportsCustomerStatus) {
+      els.reportsCustomerStatus.textContent = !open && state.reportsCustomersLoading ? 'Loading customers…'
+        : open && matches.length > state.reportsCustomerMatches.length ? 'Keep typing to narrow results'
+        : !open ? state.reportsCustomerDirectoryError : '';
+    }
+  }
+
+  function handleReportCustomerResultClick(event) {
+    const result = event.target.closest('[data-db-report-customer-index]');
+    if (!result) return;
+    const customer = state.reportsCustomerMatches[Number(result.dataset.dbReportCustomerIndex)];
+    if (customer) void chooseReportCustomer(customer);
+  }
+
+  async function chooseReportCustomer(customer) {
+    closeReportCustomerResults(false);
+    await selectReportCustomer(String(customer.key));
+    syncReportCustomerInput();
+  }
+
+  function handleReportCustomerKeydown(event) {
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      if (event.key === 'Escape' && state.reportsCustomerSearchOpen) event.preventDefault();
+      closeReportCustomerResults();
+      return;
+    }
+    if (!['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) return;
+    if (!state.reportsCustomerSearchOpen) handleReportCustomerInput();
+    const matches = state.reportsCustomerMatches || [];
+    if (!matches.length) return;
+    event.preventDefault();
+    if (event.key === 'Enter') {
+      void chooseReportCustomer(matches[Math.max(0,state.reportsCustomerHighlighted)]);
+      return;
+    }
+    const index = state.reportsCustomerHighlighted;
+    state.reportsCustomerHighlighted = event.key === 'ArrowDown'
+      ? (index+1)%matches.length : (index <= 0 ? matches.length-1 : index-1);
+    renderReportCustomerOptions();
+    document.getElementById('db-report-customer-option-' + state.reportsCustomerHighlighted)?.scrollIntoView({block:'nearest'});
+  }
+
+  async function clearReportCustomer() {
+    state.reportsCustomerPanelOpen = false;
+    state.reportsCustomerSearchOpen = false;
+    const done = selectReportCustomer('');
+    els.reportsCustomerToggle?.focus();
+    await done;
   }
 
   async function toggleReportCustomerPicker() {
     state.reportsCustomerPanelOpen = !state.reportsCustomerPanelOpen;
+    state.reportsCustomerSearchOpen = false;
     if (!state.reportsCustomerPanelOpen && state.reportsCustomerKey) {
       await selectReportCustomer('');
       return;
@@ -2736,7 +2858,11 @@
 
   async function selectReportCustomer(key) {
     const previous = state.reportsCustomerKey;
-    if (key === previous) return;
+    state.reportsCustomerSearchOpen = false;
+    if (key === previous) {
+      syncReportCustomerPicker();
+      return;
+    }
     state.reportsCustomerKey = key;
     if (key) {
       state.reportsCustomerPanelOpen = true;
@@ -3121,6 +3247,7 @@
     }
     if (els.reportsStatus) els.reportsStatus.textContent = '';
     renderReportCustomerOverview(data);
+    syncReportCustomerInput();
     syncDatabaseReportChartHeading(summary);
 
     const metrics = [
@@ -3778,6 +3905,8 @@
   }
 
   function handleDocumentClick(event) {
+    if (state.reportsCustomerSearchOpen && !els.reportsCustomerPicker?.contains(event.target)
+      && !els.reportsCustomerToggle?.contains(event.target)) closeReportCustomerResults();
     if (els.newCustomerResults && els.newCustomerInput) {
       const insideCustomerSearch = event.target === els.newCustomerInput || els.newCustomerResults.contains(event.target);
       if (!insideCustomerSearch) closeCustomerResults();
@@ -13883,6 +14012,7 @@
 
   function showView(name, options = {}) {
     const previousView = state.activeView;
+    if (previousView === 'reports' && name !== 'reports' && state.reportsCustomerSearchOpen) closeReportCustomerResults();
     if (previousView === 'outstanding' && name !== 'outstanding') {
       orderLoadController?.abort();
       state.orderLoadToken++;

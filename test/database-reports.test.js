@@ -171,3 +171,43 @@ test('customer picker defaults to real rolling 12 months and preserves selected 
  assert.equal(c.reportCustomerQuery(new URLSearchParams({range:'daily'})).has('customer'),false);
  assert.deepEqual(steps,['persist','load','persist','load','persist','load']);
 });
+
+test('report autocomplete ranks matching names and codes, does not merge similar names, and tolerates spaced initials',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const js=fs.readFileSync(require.resolve('../public/database.js'),'utf8');
+ const html=fs.readFileSync(require.resolve('../public/index.html'),'utf8');
+ const c=vm.createContext({});
+ vm.runInContext(js.slice(js.indexOf('  function normalizeReportCustomerText('),js.indexOf('  function syncReportCustomerInput(')),c);
+ const customers=[{key:'3',name:'Another Hartford Supplier',code:'A34'},{key:'1',name:'Hartford Offset',code:'HOF'},{key:'2',name:'Hartford Offset Limited',code:'HOF2'}, {key:'4',name:'Hertford Print',code:'HER7'}];
+ const keys=q=>Array.from(c.matchReportCustomers(customers,q),x=>x.key);
+ assert.deepEqual(keys('Hartford'),['1','2','3']);
+ assert.deepEqual(keys('Hartford Offset'),['1','2']);
+ assert.deepEqual(keys('HOF2'),['2']);
+ assert.deepEqual(keys('H E R'),['4','3']);
+ assert.deepEqual(keys('nonexistent'),[]);
+ assert.deepEqual(keys(''),[]);
+ assert.deepEqual(Array.from(c.matchReportCustomers([{key:'1',name:'Same title'},{key:'2',name:'Same title'}],'same'),x=>x.key),['1','2']);
+ assert.match(html,/id="db-reports-period"[^>]+hidden/);
+ assert.match(html,/role="combobox" aria-autocomplete="list" aria-controls="db-report-customer-results"/);
+ assert.doesNotMatch(html,/id="db-report-customer-select"/);
+ assert.match(html,/id="db-report-customer-clear"[^>]+hidden>Clear<\/button>/);
+});
+
+test('Clear returns to normal time view without resetting chosen period',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const js=fs.readFileSync(require.resolve('../public/database.js'),'utf8');
+ const c=vm.createContext({
+  state:{reportsCustomerKey:'42',reportsCustomerPanelOpen:true,reportsCustomerSearchOpen:true,reportsRange:'weekly',reportsCompareMode:'none'},
+  els:{reportsCustomerToggle:{focus(){}}},
+  syncReportCustomerPicker(){},syncReportComparisonControls(){},persistDatabaseRoute(){},loadDatabaseReports:async()=>{},
+ });
+ for(const name of ['selectReportCustomer','clearReportCustomer']){
+  const start=js.indexOf('  async function '+name+'(');
+  vm.runInContext(js.slice(start,js.indexOf('\n  }',start)+4),c);
+ }
+ await c.clearReportCustomer();
+ assert.equal(c.state.reportsCustomerKey,'');
+ assert.equal(c.state.reportsCustomerPanelOpen,false);
+ assert.equal(c.state.reportsCustomerSearchOpen,false);
+ assert.equal(c.state.reportsRange,'weekly');
+});

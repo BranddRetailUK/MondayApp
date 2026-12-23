@@ -74,13 +74,13 @@
     const chartPanel = document.querySelector('#db-reports-view .db-report-chart-panel');
     if (!chartPanel) return;
     chartPanel.insertAdjacentHTML('beforebegin', '<div id="db-report-overview" class="db-report-overview"></div>');
-    chartPanel.insertAdjacentHTML('beforebegin', `<div class="db-report-explore"><span>Choose a date to explore orders</span><label>Graph grouping <select id="db-report-group"><option value="default">By period</option><option value="week">Calendar week</option></select></label></div>`);
+    chartPanel.insertAdjacentHTML('beforebegin', `<div class="db-report-explore"><label>Graph grouping <select id="db-report-group"><option value="default">By period</option><option value="week">Calendar week</option></select></label></div>`);
     $('db-reports-chart-wrap').insertAdjacentHTML('beforeend', '<div id="db-report-hover" role="status" class="db-report-hover" hidden></div>');
-    $('db-reports-kpis').insertAdjacentHTML('beforebegin','<h3 class="db-report-breakdown-title">Orders booked breakdown <span>Choose a chart metric</span></h3>');
+    $('db-reports-kpis').insertAdjacentHTML('beforebegin','<h3 class="db-report-breakdown-title">Orders booked</h3>');
     $('db-reports-kpis').insertAdjacentHTML('afterend', `<details class="db-report-detail-toggle"><summary>Costs, margins and data quality</summary><div id="db-report-health" class="db-report-health"></div></details>`);
     document.querySelector('#db-reports-view .db-reports-actions').insertAdjacentHTML('beforebegin', `<section id="db-report-order-panel" class="db-report-panel db-report-order-panel">
-      <div class="db-report-order-heading"><strong id="db-report-order-heading">All customer orders in selected period</strong><button id="db-report-clear-date" class="db-toolbar-button" type="button" hidden>Clear date selection</button></div>
-      <p id="db-report-order-basis"></p>
+      <div class="db-report-order-heading"><strong id="db-report-order-heading">Orders booked</strong><button id="db-report-clear-date" class="db-toolbar-button" type="button" hidden>Clear date selection</button></div>
+      <p id="db-report-order-basis" hidden></p>
       <div class="db-report-order-filters"><label>Basis <select id="db-report-basis"><option value="orders">Orders booked</option><option value="invoiced">Invoiced sales</option><option value="uninvoiced">Uninvoiced orders</option></select></label><label>Search <input id="db-report-order-search" type="search" placeholder="Customer, order or job"></label><label>Type <select id="db-report-order-type"><option value="">All types</option></select></label><label>Show <select id="db-report-order-filter"><option value="all">All orders</option><option value="low">Margin below 25%</option><option value="missing">Missing costs / prices</option></select></label><button id="db-report-csv" class="db-toolbar-button" type="button">Export CSV</button></div>
       <div class="db-report-order-scroll"><table class="db-report-mini-table"><thead><tr><th>Order / date</th><th>Customer / job</th><th>Gross sales</th><th>Net sales</th><th>Known cost</th><th>Gross profit</th><th>Margin</th></tr></thead><tbody id="db-report-orders"></tbody></table></div>
       <div id="db-report-order-totals" role="status"></div></section>`);
@@ -109,6 +109,7 @@
     $('db-report-order-totals').textContent = '';
     $('db-report-order-panel').hidden = true;
     $('db-report-group').disabled = true;
+    $('db-report-group').closest('.db-report-explore').hidden = true;
   }
   function render(report, compared, renderChart) {
     mount(); if (!mounted) return;
@@ -124,6 +125,7 @@
     if ($('db-report-order-type').selectedIndex < 0) $('db-report-order-type').value = '';
     const canGroup = data.grain === 'day' && !comparison;
     $('db-report-group').disabled = !canGroup;
+    $('db-report-group').closest('.db-report-explore').hidden = !canGroup;
     $('db-report-group').title = canGroup ? 'Monday–Sunday; edge weeks include selected dates only' : 'Calendar weeks are available for a single daily-bucket period. Comparisons retain aligned dates.';
     if (!canGroup) weekly = false;
     $('db-report-group').value = weekly ? 'week' : 'default';
@@ -198,7 +200,7 @@
     const point=series[index], other=comparison?.secondary?.series?.[index] || (weekly?groupWeeks(data.invoiced?.series||[]):data.invoiced?.series||[])[index];
     const info = (p,title) => !p?`<h4>${escape(title)}</h4><p>No matching date</p>`:`<h4>${escape(title)} · ${escape(label(p))}</h4>${detail('Net sales',money(p.netSales))}${detail('VAT',money(p.vat))}${detail('Gross sales',money(p.grossSales))}${detail('Known goods costs',money(p.costOfGoods))}${detail('Gross profit',money(p.grossProfit))}${detail('Margin',marginText(p))}${detail('Orders / units',`${numeric(p.orderCount)} / ${numeric(p.unitsSold)}`)}${detail('Average order (net)',money(numeric(p.orderCount)?numeric(p.netSales)/numeric(p.orderCount):0))}${numeric(p.missingCostLines)||numeric(p.missingPriceLines)?'<p class="db-report-warning">Provisional: missing costs or prices.</p>':''}`;
     const tip=$('db-report-hover');
-    tip.innerHTML=`<div class="db-report-hover-columns"><section>${info(point,comparison?'Primary period':'Orders booked')}</section>${other?`<section>${info(other,comparison?'Compared period':'Invoiced sales')}</section>`:''}</div><p>Click to show primary-period orders below.</p>`;
+    tip.innerHTML=`<div class="db-report-hover-columns"><section>${info(point,comparison?'Primary period':'Orders booked')}</section>${other?`<section>${info(other,comparison?'Compared period':'Invoiced sales')}</section>`:''}</div>`;
     tip.classList.toggle('is-comparison',Boolean(other));tip.hidden=false;
     // Convert the SVG coordinate to the wrapper's unscaled CSS coordinate system.
     const svg=$('db-reports-chart'),wrap=$('db-reports-chart-wrap'),rect=wrap.getBoundingClientRect();
@@ -213,7 +215,7 @@
   function renderOrders() {
     if (!data) return;
     const orders=visibleOrders(),s=totals(orders);
-    $('db-report-order-heading').textContent=`${$('db-report-basis').selectedOptions[0].textContent}${selected?' · '+label(selected):' in selected period'}`;
+    $('db-report-order-heading').textContent=`${$('db-report-basis').selectedOptions[0].textContent}${selected?' · '+label(selected):''}`;
     $('db-report-order-basis').textContent=`${comparison?'Primary period: ':''}${data.rangeLabel || ''} · ${data.periodStart} – ${data.periodEnd} · ${$('db-report-basis').value==='invoiced'?'Invoice date':'Order date'} · Internal lines excluded`;
     $('db-report-clear-date').hidden=!selected;
     const cell=(name,value)=>`<td data-label="${name}">${value}</td>`;
@@ -221,7 +223,8 @@
       const incomplete=numeric(o.missingCostLines)||numeric(o.missingPriceLines);
       return '<tr>'+cell('Order / date',`<strong>#${escape(o.orderNo || o.sourceOrderId)}</strong><small>${escape(o.salesAt?.slice(0,10) || '—')}</small>`)+cell('Customer / job',`${escape(o.customerName)}<small>${escape(o.jobTitle)} · ${escape(o.orderType)}</small>`)+cell('Gross sales',money(o.grossSales))+cell('Net sales',money(o.netSales))+cell('Known cost',`${money(o.costOfGoods)}${numeric(o.missingCostLines)?'<small class="db-report-warning">Missing costs</small>':''}${numeric(o.missingPriceLines)?'<small class="db-report-warning">Missing prices</small>':''}`)+cell('Gross profit',`${money(o.grossProfit)}${incomplete?' *':''}`)+cell('Margin',incomplete?'Provisional':`<span class="${margin(o)!==null&&margin(o)<25?'db-report-warning':''}">${marginText(o)}</span>`)+'</tr>';
     }).join('')||'<tr><td colspan="7">No orders match these filters.</td></tr>';
-    $('db-report-order-totals').textContent=`${orders.length} of ${activeOrders().length} period orders · Net sales ${money(s.netSales)} · Known costs ${money(s.costOfGoods)} · Gross profit ${money(s.grossProfit)}${s.missingCostLines||s.missingPriceLines?' · * Provisional: costs or prices are missing.':''}`;
+    const count = orders.length === activeOrders().length ? `${orders.length} orders` : `${orders.length} of ${activeOrders().length} orders`;
+    $('db-report-order-totals').textContent=`${count} · Net sales ${money(s.netSales)} · Gross profit ${money(s.grossProfit)}${s.missingCostLines||s.missingPriceLines?' · * Provisional: costs or prices are missing.':''}`;
   }
   root.DatabaseReports = { render, clear };
 })(typeof window === 'undefined' ? globalThis : window);
