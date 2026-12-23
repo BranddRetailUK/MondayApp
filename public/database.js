@@ -2888,9 +2888,10 @@
     const overview = report?.customerOverview;
     panel.hidden = !overview;
     if (!overview) { panel.replaceChildren(); return; }
-    const rolling = overview.last12 || {};
+    const booked = report.summary || {};
+    const period = report.rangeDescription || report.rangeLabel || 'Selected period';
     const latest = overview.latestOrder;
-    panel.innerHTML = `<section><span>Booked spend · last 12 months (inc VAT)</span><strong>${escapeHtml(formatCurrency(reportNumber(rolling.grossSales)))}</strong><small>${escapeHtml(formatNumber(rolling.orderCount || 0))} orders · ${escapeHtml(formatCurrency(reportNumber(rolling.netSales)))} ex VAT${rolling.missingPriceLines ? ' · missing prices' : ''}</small></section>
+    panel.innerHTML = `<section><span>Booked spend · ${escapeHtml(period)} (inc VAT)</span><strong>${escapeHtml(formatCurrency(reportNumber(booked.grossSales)))}</strong><small>${escapeHtml(formatNumber(booked.orderCount || 0))} orders · ${escapeHtml(formatCurrency(reportNumber(booked.netSales)))} ex VAT${booked.missingPriceLines ? ' · missing prices' : ''}</small></section>
       <section><span>Latest order</span>${latest
         ? `<button type="button" class="db-control-link db-report-latest-order" data-db-report-latest-order="${escapeAttr(latest.sourceOrderId)}" aria-label="Open order ${escapeAttr(latest.orderNo || latest.sourceOrderId)}">${escapeHtml(latest.orderNo || latest.sourceOrderId)}</button><small>${escapeHtml(latest.orderDate ? new Date(latest.orderDate+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}) : '')}${latest.jobTitle ? ' · '+escapeHtml(latest.jobTitle) : ''}</small>`
         : '<strong>No orders</strong>'}</section>`;

@@ -329,3 +329,19 @@ test('customer latest order is an unboxed order number with an accessible clicka
  assert.equal(panel.hidden,true);
  assert.equal(panel.innerHTML,'');
 });
+
+test('customer booked spend, order count and net spend follow the selected dates while latest order remains global',()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const js=fs.readFileSync(require.resolve('../public/database.js'),'utf8');
+ const panel={innerHTML:'',hidden:true};
+ const c=vm.createContext({els:{reportsCustomerOverview:panel},escapeHtml:String,escapeAttr:String,formatCurrency:v=>'£'+v,formatNumber:String,reportNumber:v=>Number(v)||0});
+ vm.runInContext(js.slice(js.indexOf('  function renderReportCustomerOverview('),js.indexOf('  function syncReportRangeButtons(')),c);
+ const customerOverview={last12:{grossSales:1200,netSales:1000,orderCount:10},latestOrder:{sourceOrderId:123,orderNo:456}};
+ for(const [label,gross,net,count] of [['Last 12 months',1200,1000,10],['December 2026',240,200,2],['Last 7 days',120,100,1],['Today',0,0,0]]){
+   c.renderReportCustomerOverview({customerOverview,rangeLabel:label,summary:{grossSales:gross,netSales:net,orderCount:count}});
+   assert.ok(panel.innerHTML.includes('Booked spend · '+label+' (inc VAT)'));
+   assert.ok(panel.innerHTML.includes('<strong>£'+gross+'</strong>'));
+   assert.ok(panel.innerHTML.includes(count+' orders · £'+net+' ex VAT'));
+   assert.match(panel.innerHTML,/aria-label="Open order 456">456<\/button>/);
+ }
+});
