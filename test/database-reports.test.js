@@ -211,3 +211,37 @@ test('Clear returns to normal time view without resetting chosen period',async()
  assert.equal(c.state.reportsCustomerSearchOpen,false);
  assert.equal(c.state.reportsRange,'weekly');
 });
+
+test('chart hover is compact for hours/days/weeks and shows a little more for year-sized month buckets',()=>{
+ const {hoverSummary}=require('../public/database-reports');
+ const point={netSales:100,grossSales:120,vat:20,costOfGoods:40,grossProfit:60,orderCount:2,unitsSold:4,missingCostLines:3,missingPriceLines:0};
+ for(const grain of ['hour','day','week']){
+  const s=hoverSummary(point,{grain});
+  assert.deepEqual(s.rows.map(r=>r.key),['netSales','orderCount']);
+  assert.equal(s.rows[0].value,'£100.00');
+  assert.equal(s.warning,''); // Unshown costs don't create noisy warnings.
+ }
+ const yearly=hoverSummary(point,{grain:'month'});
+ assert.deepEqual(yearly.rows.map(r=>r.key),['netSales','orderCount','grossSales','averageNetOrder']);
+ assert.equal(yearly.rows.find(r=>r.key==='averageNetOrder').value,'£50.00');
+ assert.equal(yearly.warning,'');
+ assert.deepEqual(hoverSummary(point,{grain:'month',invoiceOnly:true}).rows.map(r=>r.key),['netSales']);
+});
+test('hover always includes the selected graph metric with relevant warnings but never margin',()=>{
+ const {hoverSummary}=require('../public/database-reports');
+ const p={netSales:100,grossSales:120,vat:20,costOfGoods:45,grossProfit:55,orderCount:1,missingPriceLines:1,missingCostLines:2};
+ for(const metric of ['grossSales','vat','costOfGoods','grossProfit','orderCount','netSales']){
+  for(const grain of ['day','month']){
+   const s=hoverSummary(p,{metric,grain});
+   assert.equal(s.rows[0].key,metric);
+   assert.ok(!s.rows.some(r=>/margin/i.test(r.label)));
+   assert.ok(s.rows.length<=5);
+   if(metric==='grossProfit'||metric==='costOfGoods') assert.match(s.warning,/Missing costs/);
+   else assert.doesNotMatch(s.warning,/Missing costs/);
+  }
+ }
+ assert.match(hoverSummary(p,{metric:'grossProfit'}).rows[0].label,/Est./);
+ assert.equal(hoverSummary(p,{metric:'costOfGoods',invoiceOnly:true}).warning,'Missing costs');
+ assert.equal(hoverSummary(p,{metric:'orderCount',invoiceOnly:true}).warning,'');
+ assert.deepEqual(hoverSummary(null),{rows:[],warning:''});
+});

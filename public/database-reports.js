@@ -64,11 +64,49 @@
     orders.forEach(o => rows.push([o.orderNo, o.salesAt, o.customerName, o.jobTitle, o.orderType, Number(numeric(o.grossSales).toFixed(2)), Number(numeric(o.netSales).toFixed(2)), Number((numeric(o.grossSales)-numeric(o.netSales)).toFixed(2)), Number(numeric(o.costOfGoods).toFixed(2)), Number(numeric(o.grossProfit).toFixed(2)), margin(o) === null ? '' : Number(margin(o).toFixed(1)), o.missingCostLines, o.missingPriceLines]));
     return '\uFEFF' + rows.map(row => row.map(quote).join(',')).join('\r\n');
   }
-  const core = { groupWeeks, bucketEnd, totals, margin, filterOrders, csv };
+  // Always show the metric plotted, not a mini financial statement.
+  const hoverMetricLabels = Object.freeze({
+    netSales: 'Net sales', grossSales: 'Gross sales', vat: 'VAT',
+    costOfGoods: 'Recorded goods costs', grossProfit: 'Est. gross profit',
+    orderCount: 'Orders', averageNetOrder: 'Avg. order (net)',
+  });
+  const normalizeHoverMetric = metric => Object.hasOwn(hoverMetricLabels, metric) && metric !== 'averageNetOrder' ? metric : 'netSales';
+  function hoverSummary(point, { metric = 'netSales', grain = 'day', invoiceOnly = false } = {}) {
+    if (!point) return { rows: [], warning: '' };
+    const key = normalizeHoverMetric(metric);
+    const keys = [key];
+    if (!invoiceOnly) {
+      // Yearly/YTD/rolling 12 months are monthly buckets. A monthly
+      // report with day buckets and calendar-week grouping stay compact.
+      if (key !== 'netSales' && key !== 'grossSales') keys.push('netSales');
+      if (key !== 'orderCount') keys.push('orderCount');
+      if (grain === 'month') {
+        for (const extra of ['netSales', 'grossSales', 'averageNetOrder']) {
+          if (!keys.includes(extra)) keys.push(extra);
+        }
+      }
+    }
+    const rows = keys.map(k => ({
+      key: k,
+      label: hoverMetricLabels[k],
+      value: k === 'orderCount' ? numeric(point.orderCount).toLocaleString('en-GB')
+        : k === 'averageNetOrder' ? money(numeric(point.orderCount) ? numeric(point.netSales) / numeric(point.orderCount) : 0)
+          : money(point[k]),
+    }));
+    // Don't warn about unshown costs. An explicitly selected cost/profit
+    // figure still carries a warning when the underlying records are incomplete.
+    const costShown = keys.some(k => k === 'costOfGoods' || k === 'grossProfit');
+    const pricesShown = keys.some(k => ['netSales','grossSales','vat','grossProfit','averageNetOrder'].includes(k));
+    const warnings = [];
+    if (pricesShown && numeric(point.missingPriceLines)) warnings.push('Missing prices');
+    if (costShown && numeric(point.missingCostLines)) warnings.push('Missing costs');
+    return { rows, warning: warnings.join(' · ') };
+  }
+  const core = { groupWeeks, bucketEnd, totals, margin, filterOrders, csv, hoverSummary };
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   const $ = id => document.getElementById(id);
-  let data, comparison, draw, series = [], selected = null, weekly = false, mounted = false, lastSelection = '';
+  let data, comparison, draw, chartMetric = 'netSales', series = [], selected = null, weekly = false, mounted = false, lastSelection = '';
   function mount() {
     if (mounted) return;
     const chartPanel = document.querySelector('#db-reports-view .db-report-chart-panel');
@@ -111,9 +149,9 @@
     $('db-report-group').disabled = true;
     $('db-report-group').closest('.db-report-explore').hidden = true;
   }
-  function render(report, compared, renderChart) {
+  function render(report, compared, renderChart, metric = 'netSales') {
     mount(); if (!mounted) return;
-    data = report; comparison = compared; draw = renderChart;
+    data = report; comparison = compared; draw = renderChart; chartMetric = normalizeHoverMetric(metric);
     const selection = [report.customerKey, report.periodStart, report.periodEnd, report.grain, compared?.secondary?.periodStart, compared?.secondary?.periodEnd].join('|');
     if (selection !== lastSelection) {
       selected = null; $('db-report-order-filter').value = 'all'; $('db-report-order-search').value = ''; $('db-report-order-type').value = '';
@@ -198,10 +236,19 @@
   }
   function showHover(index,x) {
     const point=series[index], other=comparison?.secondary?.series?.[index] || (weekly?groupWeeks(data.invoiced?.series||[]):data.invoiced?.series||[])[index];
-    const info = (p,title) => !p?`<h4>${escape(title)}</h4><p>No matching date</p>`:`<h4>${escape(title)} · ${escape(label(p))}</h4>${detail('Net sales',money(p.netSales))}${detail('VAT',money(p.vat))}${detail('Gross sales',money(p.grossSales))}${detail('Known goods costs',money(p.costOfGoods))}${detail('Gross profit',money(p.grossProfit))}${detail('Margin',marginText(p))}${detail('Orders / units',`${numeric(p.orderCount)} / ${numeric(p.unitsSold)}`)}${detail('Average order (net)',money(numeric(p.orderCount)?numeric(p.netSales)/numeric(p.orderCount):0))}${numeric(p.missingCostLines)||numeric(p.missingPriceLines)?'<p class="db-report-warning">Provisional: missing costs or prices.</p>':''}`;
-    const tip=$('db-report-hover');
-    tip.innerHTML=`<div class="db-report-hover-columns"><section>${info(point,comparison?'Primary period':'Orders booked')}</section>${other?`<section>${info(other,comparison?'Compared period':'Invoiced sales')}</section>`:''}</div>`;
-    tip.classList.toggle('is-comparison',Boolean(other));tip.hidden=false;
+    const grain = weekly ? 'week' : data.grain;
+    const info = (p, title, invoiceOnly = false) => {
+      if (!p) return `<section><h4>${escape(title)}</h4><p>No matching date</p></section>`;
+      const summary = hoverSummary(p, {metric: chartMetric, grain, invoiceOnly});
+      return `<section class="db-report-hover-section"><h4>${escape(title)}</h4>${summary.rows.map(row => detail(escape(row.label),escape(row.value))).join('')}${summary.warning ? `<p class="db-report-warning">${escape(summary.warning)}</p>` : ''}</section>`;
+    };
+    const tip = $('db-report-hover');
+    if (comparison) {
+      tip.innerHTML = `<div class="db-report-hover-columns">${info(point, point ? label(point) : 'Primary period')}${info(other, other ? label(other) : 'Compared period')}</div>`;
+    } else {
+      tip.innerHTML = `<div class="db-report-hover-columns"><h4 class="db-report-hover-date">${escape(point ? label(point) : 'No matching date')}</h4>${info(point, 'Orders booked')}${other ? info(other, 'Invoiced sales', true) : ''}</div>`;
+    }
+    tip.classList.toggle('is-comparison', Boolean(comparison));tip.hidden=false;
     // Convert the SVG coordinate to the wrapper's unscaled CSS coordinate system.
     const svg=$('db-reports-chart'),wrap=$('db-reports-chart-wrap'),rect=wrap.getBoundingClientRect();
     const p=svg.createSVGPoint();p.x=x;p.y=14;const screen=p.matrixTransform(svg.getScreenCTM());

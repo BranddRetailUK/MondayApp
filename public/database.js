@@ -3292,7 +3292,7 @@
     ]);
     window.DatabaseReports?.render(data, comparison, (series, grain, invoices) => {
       renderDatabaseReportsChart(series, grain, data.rangeLabel, state.reportsMetric, invoices);
-    });
+    }, state.reportsMetric);
   }
 
   function renderDatabaseReportsTopCustomer(customers, topOrder, summary) {
