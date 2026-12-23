@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" href="https://res.cloudinary.com/brandduk/image/upload/v1783932861/UPC_FAV_all5bl.png" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="styles.css?v=0e9c36041ad1">
   <link rel="stylesheet" href="design-folders.css">
-  <link rel="stylesheet" href="database-reports.css?v=9c22db604b64">
+  <link rel="stylesheet" href="database-reports.css?v=bc8d2f4605c3">
   <link rel="stylesheet" href="dashboard-visual-removal.css">
   <link rel="stylesheet" href="dtf-uploader.css">
   <script src="vendor/pdf-lib.min.js" defer></script>
@@ -417,55 +417,58 @@
             </section>
 
             <section id="db-reports-view" class="db-view db-reports-view" aria-label="Analytics and reports">
-              <div class="db-reports-toolbar">
-                <div>
-                  <div class="db-reports-title">Analytics &amp; Reports</div>
-                  <div id="db-reports-period" class="db-reports-period" hidden>Year to date</div>
-                </div>
-                <div class="db-reports-toolbar-controls">
-                  <div class="db-report-range-buttons" role="group" aria-label="Financial report time span">
-                    <button class="db-toolbar-button" type="button" data-db-report-range="daily">Daily</button>
-                    <button class="db-toolbar-button" type="button" data-db-report-range="weekly">Weekly</button>
-                    <button class="db-toolbar-button" type="button" data-db-report-range="monthly">Monthly</button>
-                    <button class="db-toolbar-button" type="button" data-db-report-range="yearly">Yearly</button>
-                    <button class="db-toolbar-button" type="button" data-db-report-range="mtd">Month to date</button>
-                    <button class="db-toolbar-button active" type="button" data-db-report-range="ytd">Year to date</button>
-                    <button class="db-toolbar-button" type="button" data-db-report-range="last12">Last 12 months</button>
+              <div class="db-reports-toolbar-shell">
+                <div class="db-reports-toolbar">
+                  <div>
+                    <div class="db-reports-title">Analytics &amp; Reports</div>
+                    <div id="db-reports-period" class="db-reports-period" hidden>Year to date</div>
                   </div>
-                  <div class="db-report-mode-buttons">
-                    <div class="db-report-customer-mode">
-                    <button class="db-toolbar-button" type="button" data-db-report-customer-toggle aria-controls="db-report-customer-picker" aria-expanded="false" aria-pressed="false">Customer</button>
+                  <div class="db-reports-toolbar-controls">
+                    <div class="db-report-range-buttons" role="group" aria-label="Financial report time span">
+                      <button class="db-toolbar-button" type="button" data-db-report-range="daily">Daily</button>
+                      <button class="db-toolbar-button" type="button" data-db-report-range="weekly">Weekly</button>
+                      <button class="db-toolbar-button" type="button" data-db-report-range="monthly">Monthly</button>
+                      <button class="db-toolbar-button" type="button" data-db-report-range="yearly">Yearly</button>
+                      <button class="db-toolbar-button" type="button" data-db-report-range="mtd">Month to date</button>
+                      <button class="db-toolbar-button active" type="button" data-db-report-range="ytd">Year to date</button>
+                      <button class="db-toolbar-button" type="button" data-db-report-range="last12">Last 12 months</button>
                     </div>
-                    <div class="db-report-compare-modes" role="group" aria-label="Comparison type">
-                      <button class="db-toolbar-button" type="button" data-db-report-compare-mode="month">Compare Months</button>
-                      <button class="db-toolbar-button" type="button" data-db-report-compare-mode="year">Compare Years</button>
+                    <div class="db-report-mode-buttons">
+                      <div class="db-report-customer-mode">
+                      <button class="db-toolbar-button" type="button" data-db-report-customer-toggle aria-controls="db-report-customer-picker" aria-expanded="false" aria-pressed="false">Customer</button>
+                      </div>
+                      <div class="db-report-compare-modes" role="group" aria-label="Comparison type">
+                        <button class="db-toolbar-button" type="button" data-db-report-compare-mode="month">Compare Months</button>
+                        <button class="db-toolbar-button" type="button" data-db-report-compare-mode="year">Compare Years</button>
+                      </div>
                     </div>
                   </div>
-                  <label id="db-report-period-control" class="db-report-year-control" for="db-report-year-select">
-                    <span id="db-report-period-control-label">Year</span>
-                    <select id="db-report-year-select" aria-label="Report year"></select>
-                  </label>
-                </div>
-              </div>
-
-              <div id="db-report-compare-toolbar" class="db-report-compare-toolbar" aria-label="Compare financial periods" hidden>
-                <div id="db-report-compare-months" class="db-report-compare-periods" hidden>
-                  <div class="db-report-compare-month-box">
-                    <select id="db-report-compare-month-name-a" aria-label="First comparison month"></select>
-                    <select id="db-report-compare-month-year-a" aria-label="First comparison month year"></select>
+                  <div class="db-report-date-controls">
+                    <label id="db-report-period-control" class="db-report-year-control" for="db-report-year-select">
+                      <span id="db-report-period-control-label">Year</span>
+                      <select id="db-report-year-select" aria-label="Report year"></select>
+                    </label>
+                    <div id="db-report-compare-toolbar" class="db-report-compare-toolbar" aria-label="Compare financial periods" hidden>
+                      <div id="db-report-compare-months" class="db-report-compare-periods" hidden>
+                        <div class="db-report-compare-month-box">
+                          <select id="db-report-compare-month-name-a" aria-label="First comparison month"></select>
+                          <select id="db-report-compare-month-year-a" aria-label="First comparison month year"></select>
+                        </div>
+                        <span class="db-report-compare-arrow" aria-hidden="true">→</span>
+                        <div class="db-report-compare-month-box">
+                          <select id="db-report-compare-month-name-b" aria-label="Second comparison month"></select>
+                          <select id="db-report-compare-month-year-b" aria-label="Second comparison month year"></select>
+                        </div>
+                      </div>
+                      <div id="db-report-compare-years" class="db-report-compare-periods" hidden>
+                        <select id="db-report-compare-year-a" aria-label="First comparison year"></select>
+                        <span class="db-report-compare-arrow" aria-hidden="true">→</span>
+                        <select id="db-report-compare-year-b" aria-label="Second comparison year"></select>
+                      </div>
+                      <button id="db-report-compare-clear" class="db-toolbar-button db-report-compare-clear" type="button" data-db-action="clear-report-comparison" hidden>Clear</button>
+                    </div>
                   </div>
-                  <span class="db-report-compare-arrow" aria-hidden="true">→</span>
-                  <div class="db-report-compare-month-box">
-                    <select id="db-report-compare-month-name-b" aria-label="Second comparison month"></select>
-                    <select id="db-report-compare-month-year-b" aria-label="Second comparison month year"></select>
-                  </div>
                 </div>
-                <div id="db-report-compare-years" class="db-report-compare-periods" hidden>
-                  <select id="db-report-compare-year-a" aria-label="First comparison year"></select>
-                  <span class="db-report-compare-arrow" aria-hidden="true">→</span>
-                  <select id="db-report-compare-year-b" aria-label="Second comparison year"></select>
-                </div>
-                <button id="db-report-compare-clear" class="db-toolbar-button db-report-compare-clear" type="button" data-db-action="clear-report-comparison" hidden>Clear</button>
               </div>
 
               <div id="db-report-customer-picker" class="db-report-customer-picker" hidden>
