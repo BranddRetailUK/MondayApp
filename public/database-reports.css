@@ -212,3 +212,24 @@
 #tab-database #db-reports-view .db-report-order-filters label{font-size:14px;font-weight:600}
 #tab-database #db-reports-view #db-report-order-totals{font-size:14px;font-weight:600}
 #tab-database #db-reports-view .db-report-range-buttons .db-toolbar-button,#tab-database #db-reports-view .db-report-compare-modes .db-toolbar-button{font-weight:700}
+
+
+/* Compact report filters: time, customer and comparison modes share one row. */
+#tab-database #db-reports-view .db-reports-toolbar-controls{display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;margin-top:0}
+#tab-database #db-reports-view .db-report-range-buttons{flex:0 1 auto}
+#tab-database #db-reports-view .db-report-range-buttons .db-toolbar-button{min-width:0;padding-inline:7px}
+#tab-database #db-reports-view .db-report-mode-buttons{display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%}
+#tab-database #db-reports-view :is(.db-report-customer-mode,.db-report-compare-modes){display:flex;min-width:0;max-width:100%;padding:2px;border:1px solid #8faab5;background:#526c79}
+#tab-database #db-reports-view .db-report-mode-buttons .db-toolbar-button{height:32px;min-width:0;padding:0 9px;white-space:nowrap;font-weight:700}
+#tab-database #db-reports-view .db-report-mode-buttons .db-toolbar-button.active{color:var(--db-blue)}
+#tab-database #db-reports-view .db-report-year-control[hidden],#tab-database #db-reports-view .db-report-compare-toolbar[hidden]{display:none!important}
+#tab-database #db-reports-view .db-report-compare-toolbar{height:auto;min-height:0;width:fit-content;max-width:100%;padding:6px;margin:8px 0;flex-wrap:wrap;border:1px solid #93aab4;background:#526c79}
+#tab-database #db-reports-view .db-report-compare-clear{margin-left:0}
+@media (max-width:720px),(max-width:960px) and (max-height:520px){
+ #tab-database #db-reports-view .db-reports-toolbar-controls{gap:8px}
+ #tab-database #db-reports-view .db-report-range-buttons{width:100%;flex:1 1 100%;margin-top:0}
+ #tab-database #db-reports-view .db-report-mode-buttons{flex:1 1 100%;justify-content:flex-start}
+ #tab-database #db-reports-view .db-report-mode-buttons .db-toolbar-button{min-height:38px;padding-inline:7px}
+ #tab-database #db-reports-view .db-report-compare-toolbar{width:100%}
+ #tab-database #db-reports-view .db-report-compare-month-box{grid-template-columns:minmax(0,1fr) minmax(60px,72px)}
+}

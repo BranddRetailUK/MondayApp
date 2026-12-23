@@ -345,3 +345,14 @@ test('customer booked spend, order count and net spend follow the selected dates
    assert.match(panel.innerHTML,/aria-label="Open order 456">456<\/button>/);
  }
 });
+
+test('comparison buttons and customer mode are grouped with range controls and comparison inputs hide outside comparison',()=>{
+ const fs=require('node:fs');
+ const html=fs.readFileSync(require.resolve('../public/index.html'),'utf8');
+ const top=html.slice(html.indexOf('class="db-reports-toolbar-controls"'),html.indexOf('id="db-report-compare-toolbar"'));
+ assert.match(top,/data-db-report-range="last12"[\s\S]*class="db-report-customer-mode"[\s\S]*data-db-report-customer-toggle[\s\S]*data-db-report-compare-mode="month"[\s\S]*data-db-report-compare-mode="year"/);
+ assert.match(html,/id="db-report-compare-toolbar" class="db-report-compare-toolbar" aria-label="Compare financial periods" hidden/);
+ const js=fs.readFileSync(require.resolve('../public/database.js'),'utf8');
+ assert.match(js,/els.reportsCompareToolbar.hidden = mode === 'none'/);
+ assert.match(js,/els.reportsPeriodControl.hidden = !isEnabled/);
+});

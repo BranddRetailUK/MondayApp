@@ -448,6 +448,7 @@
       reportsPeriodControl: document.getElementById('db-report-period-control'),
       reportsPeriodControlLabel: document.getElementById('db-report-period-control-label'),
       reportsYear: document.getElementById('db-report-year-select'),
+      reportsCompareToolbar: document.getElementById('db-report-compare-toolbar'),
       reportsCompareMonthWrap: document.getElementById('db-report-compare-months'),
       reportsCompareYearWrap: document.getElementById('db-report-compare-years'),
       reportsCompareMonthNameA: document.getElementById('db-report-compare-month-name-a'),
@@ -3014,6 +3015,7 @@
     if (els.reportsPeriodControlLabel) els.reportsPeriodControlLabel.textContent = isMonthly ? 'Month' : 'Year';
     els.reportsPeriodControl?.classList.toggle('is-month', isMonthly);
     els.reportsYear.disabled = !isEnabled;
+    if (els.reportsPeriodControl) els.reportsPeriodControl.hidden = !isEnabled;
     els.reportsYear.setAttribute('aria-label', isMonthly ? 'Report month' : 'Report year');
     if (isMonthly) {
       populateDatabaseSingleReportMonthSelect(els.reportsYear, state.reportsMonth);
@@ -3044,6 +3046,7 @@
       button.classList.toggle('active', active);
       button.setAttribute('aria-pressed', active ? 'true' : 'false');
     });
+    if (els.reportsCompareToolbar) els.reportsCompareToolbar.hidden = mode === 'none';
     if (els.reportsCompareMonthWrap) els.reportsCompareMonthWrap.hidden = mode !== 'month';
     if (els.reportsCompareYearWrap) els.reportsCompareYearWrap.hidden = mode !== 'year';
     if (els.reportsCompareClear) els.reportsCompareClear.hidden = mode === 'none';

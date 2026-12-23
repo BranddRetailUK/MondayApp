@@ -8,7 +8,7 @@
   <link rel="icon" type="image/png" href="https://res.cloudinary.com/brandduk/image/upload/v1783932861/UPC_FAV_all5bl.png" media="(prefers-color-scheme: dark)">
   <link rel="stylesheet" href="styles.css?v=0e9c36041ad1">
   <link rel="stylesheet" href="design-folders.css">
-  <link rel="stylesheet" href="database-reports.css?v=9812abcf3a8f">
+  <link rel="stylesheet" href="database-reports.css?v=9c22db604b64">
   <link rel="stylesheet" href="dashboard-visual-removal.css">
   <link rel="stylesheet" href="dtf-uploader.css">
   <script src="vendor/pdf-lib.min.js" defer></script>
@@ -41,7 +41,7 @@
   <script src="product-size-order.js" defer></script>
   <script src="database-reports.js?v=ddb4745e16d1" defer></script>
   <script src="proof-links.js" defer></script>
-  <script src="database.js?v=84f9002986b4" defer></script>
+  <script src="database.js?v=8770f73d4878" defer></script>
   <script src="dtf-layout.js" defer></script>
   <script src="dtf-uploader.js" defer></script>
   <script src="proof-display.js" defer></script>
@@ -431,7 +431,15 @@
                     <button class="db-toolbar-button" type="button" data-db-report-range="mtd">Month to date</button>
                     <button class="db-toolbar-button active" type="button" data-db-report-range="ytd">Year to date</button>
                     <button class="db-toolbar-button" type="button" data-db-report-range="last12">Last 12 months</button>
+                  </div>
+                  <div class="db-report-mode-buttons">
+                    <div class="db-report-customer-mode">
                     <button class="db-toolbar-button" type="button" data-db-report-customer-toggle aria-controls="db-report-customer-picker" aria-expanded="false" aria-pressed="false">Customer</button>
+                    </div>
+                    <div class="db-report-compare-modes" role="group" aria-label="Comparison type">
+                      <button class="db-toolbar-button" type="button" data-db-report-compare-mode="month">Compare Months</button>
+                      <button class="db-toolbar-button" type="button" data-db-report-compare-mode="year">Compare Years</button>
+                    </div>
                   </div>
                   <label id="db-report-period-control" class="db-report-year-control" for="db-report-year-select">
                     <span id="db-report-period-control-label">Year</span>
@@ -440,25 +448,7 @@
                 </div>
               </div>
 
-              <div id="db-report-customer-picker" class="db-report-customer-picker" hidden>
-                <div class="db-report-customer-field">
-                  <label for="db-report-customer-search">Find customer</label>
-                  <div class="db-report-customer-input-row">
-                    <input type="search" id="db-report-customer-search" placeholder="Search customers" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="db-report-customer-results" aria-expanded="false">
-                    <button type="button" id="db-report-customer-clear" class="db-toolbar-button" hidden>Clear</button>
-                  </div>
-                  <div id="db-report-customer-results" class="db-customer-results" role="listbox" aria-label="Matching customers"></div>
-                  <span id="db-report-customer-status" role="status"></span>
-                </div>
-              </div>
-              <div id="db-report-customer-overview" class="db-report-customer-overview" hidden></div>
-
-              <div class="db-report-compare-toolbar" aria-label="Compare financial periods">
-                <strong>Compare:</strong>
-                <div class="db-report-compare-modes" role="group" aria-label="Comparison type">
-                  <button class="db-toolbar-button" type="button" data-db-report-compare-mode="month">Months</button>
-                  <button class="db-toolbar-button" type="button" data-db-report-compare-mode="year">Years</button>
-                </div>
+              <div id="db-report-compare-toolbar" class="db-report-compare-toolbar" aria-label="Compare financial periods" hidden>
                 <div id="db-report-compare-months" class="db-report-compare-periods" hidden>
                   <div class="db-report-compare-month-box">
                     <select id="db-report-compare-month-name-a" aria-label="First comparison month"></select>
@@ -477,6 +467,19 @@
                 </div>
                 <button id="db-report-compare-clear" class="db-toolbar-button db-report-compare-clear" type="button" data-db-action="clear-report-comparison" hidden>Clear</button>
               </div>
+
+              <div id="db-report-customer-picker" class="db-report-customer-picker" hidden>
+                <div class="db-report-customer-field">
+                  <label for="db-report-customer-search">Find customer</label>
+                  <div class="db-report-customer-input-row">
+                    <input type="search" id="db-report-customer-search" placeholder="Search customers" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="db-report-customer-results" aria-expanded="false">
+                    <button type="button" id="db-report-customer-clear" class="db-toolbar-button" hidden>Clear</button>
+                  </div>
+                  <div id="db-report-customer-results" class="db-customer-results" role="listbox" aria-label="Matching customers"></div>
+                  <span id="db-report-customer-status" role="status"></span>
+                </div>
+              </div>
+              <div id="db-report-customer-overview" class="db-report-customer-overview" hidden></div>
 
               <section class="db-report-panel db-report-chart-panel" aria-labelledby="db-reports-chart-title">
                 <div class="db-report-panel-heading">
