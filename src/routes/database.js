@@ -570,6 +570,51 @@ router.get('/api/database/summary', async (_req, res) => {
   }
 });
 
+// A lightweight directory for Reports, not the contact/address payload.
+router.get('/api/database/reports/customers', async (_req, res) => {
+  try {
+    const result = await pool.query(`
+      WITH ranked AS (
+        SELECT CASE WHEN j.customer_id IS NOT NULL THEN j.customer_id::text
+                    ELSE 'name:' || LOWER(BTRIM(j.customer_name)) END AS customer_key,
+               j.customer_name, j.customer_code,
+               ROW_NUMBER() OVER (
+                 PARTITION BY CASE WHEN j.customer_id IS NOT NULL THEN j.customer_id::text
+                                   ELSE 'name:' || LOWER(BTRIM(j.customer_name)) END
+                 ORDER BY COALESCE(j.order_date, j.created_at_source) DESC NULLS LAST,
+                          j.source_order_id DESC
+               ) AS rank
+        FROM database_jobs j
+        WHERE NULLIF(BTRIM(j.customer_name), '') IS NOT NULL
+      )
+      SELECT customer_key AS key, customer_name AS name, customer_code AS code
+      FROM ranked WHERE rank = 1 ORDER BY LOWER(customer_name), customer_key`);
+    res.json({ customers: result.rows });
+  } catch (err) {
+    console.error('GET /api/database/reports/customers', err);
+    res.status(500).json({ error: 'Failed to load report customers' });
+  }
+});
+
+function parseReportCustomer(raw) {
+  if (raw == null || raw === '') return { key: null, filter: '', params: [] };
+  if (typeof raw !== 'string') return null;
+  if (/^-?\d+$/.test(raw)) {
+    const id = Number(raw);
+    if (!Number.isInteger(id) || id < -2147483648 || id > 2147483647) return null;
+    return { key: String(id), filter: 'AND j.customer_id = $1::int', params: [id] };
+  }
+  if (raw.startsWith('name:')) {
+    const name = raw.slice(5).trim().toLowerCase();
+    if (name && name.length <= 500) return {
+      key: 'name:' + name,
+      filter: 'AND j.customer_id IS NULL AND LOWER(BTRIM(j.customer_name)) = $1',
+      params: [name],
+    };
+  }
+  return null;
+}
+
 router.get('/api/database/reports', async (req, res) => {
   const period = resolveDatabaseReportPeriod(req.query.range, req.query.period, req.query.year);
   if (!period) {
@@ -577,16 +622,19 @@ router.get('/api/database/reports', async (req, res) => {
     return;
   }
   const rangeKey = period.range;
+  const customer = parseReportCustomer(req.query.customer);
+  if (!customer) return res.status(400).json({ error: 'Invalid report customer' });
+  const customerScope = customer.filter;
 
   try {
-    const reportFor = (basis) => {
+    const reportFor = (basis, reportPeriod = period) => {
       const salesDate = basis === 'invoiced' ? 'j.invoice_date' : 'COALESCE(j.order_date, j.created_at_source)';
       const statusFilter = basis === 'invoiced' ? 'AND j.invoice_no IS NOT NULL'
         : basis === 'uninvoiced' ? 'AND j.invoice_no IS NULL AND j.closed_without_invoice IS NOT TRUE' : '';
       return pool.query(
       `WITH bounds AS (
-         SELECT (${period.startSql})::timestamp AS start_at,
-                (${period.endSql})::timestamp AS end_at
+         SELECT (${reportPeriod.startSql})::timestamp AS start_at,
+                (${reportPeriod.endSql})::timestamp AS end_at
        ),
        period_jobs AS (
          SELECT j.source_order_id,
@@ -601,6 +649,7 @@ router.get('/api/database/reports', async (req, res) => {
          WHERE ${salesDate} >= b.start_at
            AND ${salesDate} < b.end_at
            ${statusFilter}
+           ${customerScope}
        ),
        line_values AS (
          SELECT pj.source_order_id,
@@ -657,9 +706,9 @@ router.get('/api/database/reports', async (req, res) => {
        ),
        series_buckets AS (
          SELECT GENERATE_SERIES(
-                  DATE_TRUNC('${period.grain}', b.start_at),
-                  DATE_TRUNC('${period.grain}', b.end_at - INTERVAL '1 second'),
-                  ${period.stepSql}
+                  DATE_TRUNC('${reportPeriod.grain}', b.start_at),
+                  DATE_TRUNC('${reportPeriod.grain}', b.end_at - INTERVAL '1 second'),
+                  ${reportPeriod.stepSql}
                 ) AS bucket_start
          FROM bounds b
        ),
@@ -677,7 +726,7 @@ router.get('/api/database/reports', async (req, res) => {
          FROM series_buckets sb
          LEFT JOIN job_financials jf
            ON jf.sales_at >= sb.bucket_start
-          AND jf.sales_at < sb.bucket_start + ${period.stepSql}
+          AND jf.sales_at < sb.bucket_start + ${reportPeriod.stepSql}
          GROUP BY sb.bucket_start
          ORDER BY sb.bucket_start
        ),
@@ -728,9 +777,9 @@ router.get('/api/database/reports', async (req, res) => {
        ),
        available_year_rows AS (
          SELECT DISTINCT EXTRACT(YEAR FROM COALESCE(order_date, created_at_source))::int AS report_year
-         FROM database_jobs
-         WHERE COALESCE(order_date, created_at_source) IS NOT NULL
-         UNION SELECT DISTINCT EXTRACT(YEAR FROM invoice_date)::int FROM database_jobs WHERE invoice_no IS NOT NULL AND invoice_date IS NOT NULL
+         FROM database_jobs j
+         WHERE COALESCE(order_date, created_at_source) IS NOT NULL ${customerScope}
+         UNION SELECT DISTINCT EXTRACT(YEAR FROM invoice_date)::int FROM database_jobs j WHERE invoice_no IS NOT NULL AND invoice_date IS NOT NULL ${customerScope}
        )
        SELECT JSON_BUILD_OBJECT(
                 'orderCount', sr.order_count,
@@ -807,19 +856,38 @@ router.get('/api/database/reports', async (req, res) => {
        FROM summary_row sr
        CROSS JOIN coverage_row cr
        CROSS JOIN bounds b`,
-      []
+      customer.params
     );
 
     };
-    const [report, invoicedReport, uninvoicedReport, missingDates] = await Promise.all([
+    const last12Period = DATABASE_REPORT_PERIODS.last12;
+    const [report, invoicedReport, uninvoicedReport, missingDates, customerLatest, rolling] = await Promise.all([
       reportFor('orders'), reportFor('invoiced'), reportFor('uninvoiced'),
-      pool.query('SELECT COUNT(*)::int AS count FROM database_jobs WHERE invoice_no IS NOT NULL AND invoice_date IS NULL')
+      pool.query(`SELECT COUNT(*)::int AS count FROM database_jobs j WHERE invoice_no IS NOT NULL AND invoice_date IS NULL ${customerScope}`, customer.params),
+      customer.key ? pool.query(`
+        SELECT j.source_order_id AS "sourceOrderId", j.order_no AS "orderNo",
+          j.customer_name AS "customerName", j.job_title AS "jobTitle",
+          TO_CHAR(COALESCE(j.order_date,j.created_at_source),'YYYY-MM-DD') AS "orderDate"
+        FROM database_jobs j
+        WHERE COALESCE(j.order_date,j.created_at_source) < ${last12Period.endSql}
+          ${customerScope}
+        ORDER BY COALESCE(j.order_date,j.created_at_source) DESC NULLS LAST, j.order_no DESC NULLS LAST, j.source_order_id DESC
+        LIMIT 1`, customer.params) : null,
+      customer.key && rangeKey !== 'last12' ? reportFor('orders', last12Period) : null,
     ]);
     const row = report.rows[0] || {};
     const invoiced = invoicedReport.rows[0] || {};
     const uninvoiced = uninvoicedReport.rows[0] || {};
     res.json({
       range: rangeKey,
+      customerKey: customer.key,
+      customerOverview: customer.key ? {
+        customerName: customerLatest?.rows[0]?.customerName || null,
+        latestOrder: customerLatest?.rows[0] || null,
+        last12: (rolling?.rows[0] || row).summary || emptyDatabaseReportSummary(),
+        last12Start: (rolling?.rows[0] || row).period_start || null,
+        last12End: (rolling?.rows[0] || row).period_end || null,
+      } : null,
       period: period.periodValue || null,
       rangeLabel: period.label,
       rangeDescription: period.description,

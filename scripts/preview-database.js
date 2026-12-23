@@ -66,7 +66,28 @@ app.get('/api/database/users', (_req, res) => res.json({ users: [{ id: 1, first_
 app.get('/api/database/visuals', (_req, res) => res.json({ visuals: [], total: 0, hasMore: false }));
 app.get('/api/database/products/styles', (_req, res) => res.json({ styles: [], total: 0, hasMore: false }));
 app.get('/api/dtf/admin/jobs', (_req, res) => res.json({ jobs: [], total: 0 }));
-app.get('/api/database/reports', (_req, res) => {
+app.get('/api/database/reports/customers', (_req,res) => res.json({
+  customers: customers.map(c => ({key:c.customer_key, name:c.business_name, code:c.customer_code}))
+}));
+app.get('/api/database/reports', (req, res) => {
+  const selected = customers.find(c => c.customer_key === req.query.customer);
+  if (selected) {
+    const rows = jobs.filter(j=>j.customer_id===selected.customer_id).map(j=>({
+      sourceOrderId:j.source_order_id,orderNo:j.order_no,customerName:j.customer_name,jobTitle:j.job_title,
+      salesAt:j.order_date+'T12:00:00',orderType:j.order_type,netSales:500,grossSales:600,vat:100,costOfGoods:200,grossProfit:300,unitsSold:48,
+    }));
+    const summary={grossSales:2400,netSales:2000,vat:400,costOfGoods:800,grossProfit:1200,orderCount:4,unitsSold:192,averageOrderValue:600,grossMarginPercent:60};
+    const last12=req.query.range==='last12';
+    const series=Array.from({length:last12?12:31},(_,i)=>({
+      bucketStart:last12?`2026-${String(i+1).padStart(2,'0')}-01T00:00:00`:`2026-10-${String(i+1).padStart(2,'0')}T00:00:00`,
+      ...(i===(last12?9:15)?summary:{grossSales:0,netSales:0,vat:0,costOfGoods:0,grossProfit:0,orderCount:0}),
+    }));
+    return res.json({range:req.query.range,customerKey:selected.customer_key,rangeLabel:last12?'Last 12 months':'October 2026',
+      rangeDescription:'Fictional design-review figures',grain:last12?'month':'day',periodStart:last12?'2026-01-01':'2026-10-01',periodEnd:last12?'2026-12-23':'2026-10-31',
+      availableYears:[2026],summary,series,orders:rows,orderTypes:[],topCustomers:[],
+      customerOverview:{customerName:selected.business_name,latestOrder:{sourceOrderId:rows[0].sourceOrderId,orderNo:rows[0].orderNo,orderDate:'2026-10-16',jobTitle:rows[0].jobTitle},last12:summary},
+    });
+  }
   const summary = { grossSales: 7200, netSales: 6000, vat: 1200, costOfGoods: 2800, grossProfit: 3200, orderCount: 10 };
   res.json({
     range: 'monthly', rangeLabel: 'Sample October 2026', rangeDescription: 'Fictional design-review figures',
@@ -84,4 +105,5 @@ app.get(['/', '/index.html'], (_req, res) => {
 app.get('/vendor/pdf-lib.min.js', (_req, res) => res.sendFile(require.resolve('pdf-lib/dist/pdf-lib.min.js')));
 app.use('/file-viewer-renderer', express.static(path.resolve(root, '../node_modules/pdfjs-dist/build')));
 app.use(express.static(root));
-app.listen(3112, '127.0.0.1', () => console.log('DATABASE design review: http://127.0.0.1:3112/?tab=database'));
+const previewPort = Number(process.env.PREVIEW_DATABASE_PORT || 3112);
+app.listen(previewPort, '127.0.0.1', () => console.log(`DATABASE design review: http://127.0.0.1:${previewPort}/?tab=database`));

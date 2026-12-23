@@ -22,7 +22,7 @@
   const DATABASE_STATUS_UPDATES_POLL_MS = 5000;
   const DATABASE_CUSTOMER_SORTS = new Set(['recent', 'active', 'az', 'za']);
   const DATABASE_STYLE_SORTS = new Set(['most-used', 'highest-price', 'lowest-price', 'az', 'za']);
-  const DATABASE_REPORT_RANGES = new Set(['daily', 'weekly', 'monthly', 'yearly', 'mtd', 'ytd']);
+  const DATABASE_REPORT_RANGES = new Set(['daily', 'weekly', 'monthly', 'yearly', 'mtd', 'ytd', 'last12']);
   const DATABASE_REPORT_COMPARE_MODES = new Set(['month', 'year']);
   const DATABASE_RESTRICTED_HOME_USERS = new Set(['ultimate packing', 'lubos svorad']);
   const DATABASE_RESTRICTED_HOME_VIEWS = new Set(['reports', 'stock-ordering', 'to-invoice', 'users']);
@@ -358,6 +358,10 @@
     financialReportSnapshot: null,
     dashboardStatusColors: {},
     reportsRange: 'ytd',
+    reportsCustomerKey: '',
+    reportsCustomerPanelOpen: false,
+    reportsCustomers: null,
+    reportsCustomersLoading: false,
     reportsMetric: 'netSales',
     reportsYear: null,
     reportsMonth: '',
@@ -425,6 +429,12 @@
       homeStatusUpdates: document.getElementById('db-status-updates-list'),
       logsBody: document.getElementById('db-logs-body'),
       reportsPeriod: document.getElementById('db-reports-period'),
+      reportsCustomerToggle: document.querySelector('[data-db-report-customer-toggle]'),
+      reportsCustomerPicker: document.getElementById('db-report-customer-picker'),
+      reportsCustomerSearch: document.getElementById('db-report-customer-search'),
+      reportsCustomerSelect: document.getElementById('db-report-customer-select'),
+      reportsCustomerStatus: document.getElementById('db-report-customer-status'),
+      reportsCustomerOverview: document.getElementById('db-report-customer-overview'),
       stockOrderingHomeButton: document.querySelector('[data-db-action="stock-ordering"]'),
       usersHomeButton: document.querySelector('[data-db-action="users"]'),
       reportsHomeButton: document.querySelector('[data-db-action="reports"]'),
@@ -598,6 +608,8 @@
     els.visualModalJob?.addEventListener('change', attachActiveDatabaseVisual);
     els.visualDeleteConfirmModal?.addEventListener('click', handleDatabaseVisualDeleteConfirmationClick);
     els.reportsYear?.addEventListener('change', handleReportYearChange);
+    els.reportsCustomerSearch?.addEventListener('input', renderReportCustomerOptions);
+    els.reportsCustomerSelect?.addEventListener('change', () => selectReportCustomer(els.reportsCustomerSelect.value));
     els.reportsCompareMonthNameA?.addEventListener('change', handleReportComparisonInputChange);
     els.reportsCompareMonthYearA?.addEventListener('change', handleReportComparisonInputChange);
     els.reportsCompareMonthNameB?.addEventListener('change', handleReportComparisonInputChange);
@@ -975,6 +987,15 @@
       return;
     }
 
+    if (button.dataset.dbReportCustomerToggle !== undefined) {
+      await toggleReportCustomerPicker();
+      return;
+    }
+    if (button.dataset.dbReportLatestOrder) {
+      await flushOrderAutosaves();
+      openOrder(button.dataset.dbReportLatestOrder, 'details');
+      return;
+    }
     const reportRange = button.dataset.dbReportRange;
     if (reportRange && DATABASE_REPORT_RANGES.has(reportRange)) {
       state.reportsRange = reportRange;
@@ -1002,7 +1023,7 @@
     if (reportMetric && DATABASE_REPORT_METRIC_KEYS.has(reportMetric)) {
       state.reportsMetric = reportMetric;
       persistDatabaseRoute();
-      if (state.reportsData) renderDatabaseReports(state.reportsData);
+      if (!state.reportsLoading && state.reportsData && (state.reportsData.customerKey || '') === state.reportsCustomerKey) renderDatabaseReports(state.reportsData);
       return;
     }
 
@@ -1390,6 +1411,8 @@
 
     if (route.view === 'reports') {
       state.reportsRange = normalizeDatabaseReportRange(route.reportsRange);
+      state.reportsCustomerKey = typeof route.reportsCustomerKey === 'string' ? route.reportsCustomerKey : '';
+      state.reportsCustomerPanelOpen = Boolean(state.reportsCustomerKey || route.reportsCustomerPanelOpen);
       state.reportsMetric = normalizeDatabaseReportMetric(route.reportsMetric);
       state.reportsYear = normalizeDatabaseReportYear(route.reportsYear);
       state.reportsMonth = normalizeDatabaseReportMonth(route.reportsMonth);
@@ -1517,6 +1540,8 @@
 
     if (view === 'reports') {
       route.reportsRange = normalizeDatabaseReportRange(state.reportsRange);
+      route.reportsCustomerKey = state.reportsCustomerKey;
+      route.reportsCustomerPanelOpen = state.reportsCustomerPanelOpen;
       route.reportsMetric = normalizeDatabaseReportMetric(state.reportsMetric);
       route.reportsYear = normalizeDatabaseReportYear(state.reportsYear);
       route.reportsMonth = normalizeDatabaseReportMonth(state.reportsMonth);
@@ -1560,7 +1585,6 @@
   }
 
   function normalizeDatabaseReportRange(range) {
-    if (range === 'last12') return 'yearly';
     return DATABASE_REPORT_RANGES.has(range) ? range : 'ytd';
   }
 
@@ -2639,6 +2663,8 @@
     ensureDatabaseReportSelectionDefaults();
     showView('reports', options);
     setFooterTitle('Analytics & Reports');
+    syncReportCustomerPicker();
+    if (state.reportsCustomerPanelOpen) void loadReportCustomers();
     syncReportRangeButtons();
     syncReportComparisonControls();
     if (state.reportsCompareMode === 'none') {
@@ -2646,6 +2672,102 @@
     } else {
       loadDatabaseReportComparison();
     }
+  }
+
+  function syncReportCustomerPicker() {
+    const open = state.reportsCustomerPanelOpen;
+    if (els.reportsCustomerToggle) {
+      els.reportsCustomerToggle.classList.toggle('active', open);
+      els.reportsCustomerToggle.setAttribute('aria-expanded', String(open));
+      els.reportsCustomerToggle.setAttribute('aria-pressed', String(open));
+    }
+    if (els.reportsCustomerPicker) els.reportsCustomerPicker.hidden = !open;
+    els.reportsCustomerPicker?.closest('.db-reports-view')?.classList.toggle('is-customer-report', Boolean(state.reportsCustomerKey));
+    renderReportCustomerOptions();
+  }
+
+  async function loadReportCustomers() {
+    if (state.reportsCustomers || state.reportsCustomersLoading) return;
+    state.reportsCustomersLoading = true;
+    renderReportCustomerOptions();
+    try {
+      const data = await fetchJson('/api/database/reports/customers');
+      state.reportsCustomers = Array.isArray(data.customers) ? data.customers : [];
+    } catch (err) {
+      if (els.reportsCustomerStatus) els.reportsCustomerStatus.textContent = err.message || 'Customer list unavailable';
+    } finally {
+      state.reportsCustomersLoading = false;
+      renderReportCustomerOptions();
+    }
+  }
+
+  function renderReportCustomerOptions() {
+    if (!els.reportsCustomerSelect) return;
+    const query = (els.reportsCustomerSearch?.value || '').trim().toLocaleLowerCase('en-GB');
+    const key = state.reportsCustomerKey;
+    const customers = state.reportsCustomers || [];
+    const matches = customers.filter(c => String(c.key) === key
+      || [c.name, c.code].join(' ').toLocaleLowerCase('en-GB').includes(query));
+    const missing = key && !matches.some(c => String(c.key) === key);
+    els.reportsCustomerSelect.innerHTML = '<option value="">All customers</option>'
+      + (missing ? `<option value="${escapeAttr(key)}">Selected customer</option>` : '')
+      + matches.map(c => `<option value="${escapeAttr(c.key)}">${escapeHtml(c.name)}${c.code ? ' · '+escapeHtml(c.code) : (/^-?\d+$/.test(c.key) ? ' · #'+escapeHtml(c.key) : '')}</option>`).join('');
+    els.reportsCustomerSelect.value = key;
+    els.reportsCustomerSelect.disabled = state.reportsCustomersLoading;
+    if (els.reportsCustomerStatus) {
+      if (state.reportsCustomersLoading) els.reportsCustomerStatus.textContent = 'Loading customers…';
+      else if (state.reportsCustomers) els.reportsCustomerStatus.textContent = matches.length || !query ? '' : 'No matching customers';
+    }
+  }
+
+  async function toggleReportCustomerPicker() {
+    state.reportsCustomerPanelOpen = !state.reportsCustomerPanelOpen;
+    if (!state.reportsCustomerPanelOpen && state.reportsCustomerKey) {
+      await selectReportCustomer('');
+      return;
+    }
+    syncReportCustomerPicker();
+    persistDatabaseRoute();
+    if (state.reportsCustomerPanelOpen) {
+      await loadReportCustomers();
+      els.reportsCustomerSearch?.focus();
+    }
+  }
+
+  async function selectReportCustomer(key) {
+    const previous = state.reportsCustomerKey;
+    if (key === previous) return;
+    state.reportsCustomerKey = key;
+    if (key) {
+      state.reportsCustomerPanelOpen = true;
+      if (!previous) state.reportsRange = 'last12';
+    }
+    state.reportsCompareMode = 'none';
+    state.reportsComparisonData = null;
+    state.reportsData = null;
+    syncReportCustomerPicker();
+    syncReportComparisonControls();
+    persistDatabaseRoute();
+    await loadDatabaseReports();
+  }
+
+  function reportCustomerQuery(params) {
+    if (state.reportsCustomerKey) params.set('customer', state.reportsCustomerKey);
+    return params;
+  }
+
+  function renderReportCustomerOverview(report) {
+    const panel = els.reportsCustomerOverview;
+    if (!panel) return;
+    const overview = report?.customerOverview;
+    panel.hidden = !overview;
+    if (!overview) { panel.replaceChildren(); return; }
+    const rolling = overview.last12 || {};
+    const latest = overview.latestOrder;
+    panel.innerHTML = `<section><span>Booked spend · last 12 months (inc VAT)</span><strong>${escapeHtml(formatCurrency(reportNumber(rolling.grossSales)))}</strong><small>${escapeHtml(formatNumber(rolling.orderCount || 0))} orders · ${escapeHtml(formatCurrency(reportNumber(rolling.netSales)))} ex VAT${rolling.missingPriceLines ? ' · missing prices' : ''}</small></section>
+      <section><span>Latest order</span>${latest
+        ? `<button type="button" class="db-control-link" data-db-report-latest-order="${escapeAttr(latest.sourceOrderId)}">#${escapeHtml(latest.orderNo || latest.sourceOrderId)}</button><small>${escapeHtml(latest.orderDate ? new Date(latest.orderDate+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}) : '')}${latest.jobTitle ? ' · '+escapeHtml(latest.jobTitle) : ''}</small>`
+        : '<strong>No orders</strong>'}</section>`;
   }
 
   function syncReportRangeButtons() {
@@ -2894,7 +3016,7 @@
     state.reportsLoading = true;
     state.reportsComparisonData = null;
     renderDatabaseReportsLoading();
-    const reportUrl = (period) => `/api/database/reports?range=${encodeURIComponent(periods.range)}&period=${encodeURIComponent(period)}`;
+    const reportUrl = (period) => `/api/database/reports?${reportCustomerQuery(new URLSearchParams({range: periods.range, period}))}`;
 
     try {
       const [primary, secondary] = await Promise.all([
@@ -2933,7 +3055,7 @@
       if (range === 'monthly') params.set('period', normalizeDatabaseReportMonth(state.reportsMonth) || currentDatabaseReportMonth());
       if (range === 'yearly') params.set('period', String(normalizeDatabaseReportYear(state.reportsYear) || currentDatabaseReportYear()));
       if (range === 'ytd' && state.reportsYear) params.set('year', String(state.reportsYear));
-      const data = await fetchJson(`/api/database/reports?${params.toString()}`);
+      const data = await fetchJson(`/api/database/reports?${reportCustomerQuery(params).toString()}`);
       if (request !== state.reportsRequest) return;
       state.reportsData = data;
       mergeDatabaseReportYears(data.availableYears || []);
@@ -2949,6 +3071,7 @@
   }
 
   function renderDatabaseReportsLoading() {
+    renderReportCustomerOverview(null);
     window.DatabaseReports?.clear();
     if (els.reportsStatus) els.reportsStatus.textContent = '';
     if (els.reportsChart) els.reportsChart.replaceChildren();
@@ -2969,6 +3092,7 @@
   }
 
   function renderDatabaseReportsError(err) {
+    renderReportCustomerOverview(null);
     window.DatabaseReports?.clear();
     const message = err?.message || 'Failed to load financial report';
     if (els.reportsStatus) els.reportsStatus.textContent = message;
@@ -2988,11 +3112,15 @@
     const comparison = state.reportsComparisonData;
     const periodDates = reportPeriodDates(data?.periodStart, data?.periodEnd);
     if (els.reportsPeriod) {
-      els.reportsPeriod.textContent = comparison
+      const periodLabel = comparison
         ? `${comparison.primary.rangeDescription || comparison.primary.rangeLabel} compared with ${comparison.secondary.rangeDescription || comparison.secondary.rangeLabel}`
         : [data?.rangeDescription || data?.rangeLabel, periodDates].filter(Boolean).join(' · ');
+      els.reportsPeriod.textContent = data?.customerKey
+        ? [data.customerOverview?.customerName || 'Selected customer', periodLabel].join(' · ')
+        : periodLabel;
     }
     if (els.reportsStatus) els.reportsStatus.textContent = '';
+    renderReportCustomerOverview(data);
     syncDatabaseReportChartHeading(summary);
 
     const metrics = [
@@ -9261,9 +9389,11 @@
   }
 
   async function openFinancialReportDocument() {
+    if (state.reportsLoading) return;
     const range = normalizeDatabaseReportRange(state.reportsRange);
     let data = state.reportsComparisonData?.primary || state.reportsData;
     const matchesSelection = (report) => {
+      if ((report?.customerKey || '') !== state.reportsCustomerKey) return false;
       if (range === 'monthly') {
         return report?.range === 'custom-month'
           && normalizeDatabaseReportMonth(report?.period) === normalizeDatabaseReportMonth(state.reportsMonth);
@@ -9287,7 +9417,8 @@
     const basis=document.getElementById('db-report-basis')?.value || 'orders';
     const basisLabel={orders:'Orders booked · order date',invoiced:'Invoiced sales · invoice date',uninvoiced:'Uninvoiced orders · order date'}[basis];
     const exportData=basis==='orders'?data:{...data,...data[basis]};
-    const snapshot = buildFinancialReportSnapshot({...exportData,rangeDescription:`${basisLabel} · ${data.rangeDescription||data.rangeLabel}`,rangeLabel:`${basisLabel} · ${data.rangeLabel}`});
+    const customerLabel=data.customerKey ? (data.customerOverview?.customerName || 'Selected customer')+' · ' : '';
+    const snapshot = buildFinancialReportSnapshot({...exportData,rangeDescription:`${customerLabel}${basisLabel} · ${data.rangeDescription||data.rangeLabel}`,rangeLabel:`${customerLabel}${basisLabel} · ${data.rangeLabel}`});
     state.activeDocumentType = 'financial-report';
     state.documentGeneratedAt = snapshot.generatedAt;
     state.financialReportSnapshot = snapshot;

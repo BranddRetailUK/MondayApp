@@ -83,3 +83,91 @@ test('invoice reporting uses invoice month, excludes proformas and separates uni
   assert.equal(body.invoiced.orders[0].sourceOrderId,1);assert.equal(body.invoiced.orders[0].salesAt,'2026-09-10T00:00:00');assert.equal(body.invoiced.series.reduce((n,p)=>n+p.netSales,0),100);
  }finally{if(oldPool)require.cache[poolPath]=oldPool;else delete require.cache[poolPath];if(oldRoute)require.cache[routePath]=oldRoute;else delete require.cache[routePath];await db.close();}
 });
+
+test('customer reports scope all figures and invoice bases by exact identity, with fixed rolling figures and latest order',async()=>{
+ const {PGlite}=require('@electric-sql/pglite');const db=new PGlite();
+ const poolPath=require.resolve('../src/db/pool'),routePath=require.resolve('../src/routes/database');const oldPool=require.cache[poolPath],oldRoute=require.cache[routePath];
+ try{
+  await db.exec(`
+  CREATE TABLE database_jobs(source_order_id int,order_no int,customer_id int,customer_name text,customer_code text,job_title text,order_type text,order_type_abbr text,order_date timestamp,created_at_source timestamp,invoice_date timestamp,invoice_no int,closed_without_invoice boolean);
+  CREATE TABLE database_job_line_items(source_order_id int,quantity numeric,unit_price numeric,unit_cost numeric,vat_rate numeric,size text,line_description text,style_name text,product_type text,style_code text,alt_style_code text,is_internal boolean);
+  INSERT INTO database_jobs VALUES
+  (1,1001,11,'Shared name','CODE1','Historical','Printing','P','2026-01-02',NULL,'2026-01-05',101,false),
+  (2,1002,11,'Renamed customer','CODE1','Latest','Printing','P',CURRENT_DATE-1,NULL,CURRENT_DATE-1,102,false),
+  (3,1003,22,'Shared name','CODE2','Other account','Printing','P','2026-01-03',NULL,'2026-01-06',103,false),
+  (4,1004,NULL,' Shared name ','LEGACY','Legacy','Printing','P','2026-01-04',NULL,NULL,NULL,false),
+  (5,1005,11,'Renamed customer','CODE1','No invoice date','Printing','P','2026-01-05',NULL,NULL,105,false),
+  (6,1006,22,'Shared name','CODE2','Other no invoice date','Printing','P','2026-01-06',NULL,NULL,106,false);
+  INSERT INTO database_job_line_items(source_order_id,quantity,unit_price,unit_cost,vat_rate,is_internal) VALUES(1,2,100,50,20,false),(2,1,300,100,20,false),(3,1,999,1,20,false),(4,1,77,20,20,false),(5,1,20,10,20,false),(6,1,900,1,20,false),(1,1,8000,0,20,true);
+  `);
+  require.cache[poolPath]={id:poolPath,filename:poolPath,loaded:true,exports:db};delete require.cache[routePath];
+  const router=require('../src/routes/database');
+  async function call(path,query={}){
+    const handler=router.stack.find(l=>l.route?.path===path).route.stack[0].handle;
+    let body,status=200;await handler({query},{status(n){status=n;return this;},json(value){body=value;}});
+    return {status,body};
+  }
+  const dir=await call('/api/database/reports/customers');
+  assert.equal(dir.status,200);
+  assert.equal(dir.body.customers.length,3);
+  assert.equal(dir.body.customers.find(c=>c.key==='11').name,'Renamed customer');
+  assert.ok(dir.body.customers.some(c=>c.key==='name:shared name'));
+  const jan=await call('/api/database/reports',{range:'custom-month',period:'2026-01',customer:'11'});
+  assert.equal(jan.status,200);
+  assert.equal(jan.body.customerKey,'11');
+  assert.equal(jan.body.summary.netSales,220);
+  assert.equal(jan.body.invoiced.summary.netSales,200);
+  assert.equal(jan.body.uninvoiced.summary.netSales,0);
+  assert.equal(jan.body.missingInvoiceDates,1);
+  assert.deepEqual(jan.body.orders.map(o=>o.sourceOrderId),[1,5]);
+  assert.equal(jan.body.customerOverview.latestOrder.orderNo,1002);
+  assert.equal(jan.body.customerOverview.customerName,'Renamed customer');
+  const rolling=await call('/api/database/reports',{range:'last12',customer:'11'});
+  assert.equal(rolling.status,200);
+  assert.deepEqual(jan.body.customerOverview.last12,rolling.body.summary);
+  assert.equal(rolling.body.customerOverview.latestOrder.orderNo,1002);
+  const legacy=await call('/api/database/reports',{range:'custom-month',period:'2026-01',customer:'name:Shared name'});
+  assert.equal(legacy.status,200);
+  assert.equal(legacy.body.summary.netSales,77);
+  assert.equal(legacy.body.uninvoiced.summary.netSales,77);
+  assert.deepEqual(legacy.body.orders.map(o=>o.sourceOrderId),[4]);
+  const none=await call('/api/database/reports',{range:'custom-month',period:'2026-02',customer:'11'});
+  assert.equal(none.body.summary.orderCount,0);
+  assert.equal(none.body.customerOverview.latestOrder.orderNo,1002);
+  const invalid=await call('/api/database/reports',{range:'last12',customer:'11 OR 1=1'});
+  assert.equal(invalid.status,400);
+  const all=await call('/api/database/reports',{range:'custom-month',period:'2026-01'});
+  assert.equal(all.body.summary.netSales,2196);
+  assert.equal(all.body.customerOverview,null);
+ }finally{if(oldPool)require.cache[poolPath]=oldPool;else delete require.cache[poolPath];if(oldRoute)require.cache[routePath]=oldRoute;else delete require.cache[routePath];await db.close();}
+});
+
+test('customer picker defaults to real rolling 12 months and preserves selected identity through period requests',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm');
+ const js=fs.readFileSync(require.resolve('../public/database.js'),'utf8');
+ const html=fs.readFileSync(require.resolve('../public/index.html'),'utf8');
+ assert.match(html,/data-db-report-customer-toggle/);
+ assert.match(html,/data-db-report-range="last12">Last 12 months/);
+ const fetches=[],steps=[];
+ const c=vm.createContext({
+  state:{reportsCustomerKey:'',reportsRange:'ytd',reportsCompareMode:'none',reportsComparisonData:null},
+  DATABASE_REPORT_RANGES:new Set(['daily','weekly','monthly','yearly','mtd','ytd','last12']),
+  URLSearchParams, syncReportCustomerPicker:()=>{},syncReportComparisonControls:()=>{},
+  persistDatabaseRoute:()=>steps.push('persist'),loadDatabaseReports:async()=>steps.push('load')
+ });
+ for(const name of ['normalizeDatabaseReportRange','selectReportCustomer','reportCustomerQuery']){
+  const start=js.indexOf(name==='selectReportCustomer'?'  async function '+name+'(':'  function '+name+'(');
+  vm.runInContext(js.slice(start,js.indexOf('\n  }',start)+4),c);
+ }
+ await c.selectReportCustomer('11');
+ assert.equal(c.state.reportsRange,'last12');
+ assert.equal(c.normalizeDatabaseReportRange(c.state.reportsRange),'last12');
+ assert.equal(c.reportCustomerQuery(new URLSearchParams({range:'last12'})).toString(),'range=last12&customer=11');
+ c.state.reportsRange='monthly';
+ await c.selectReportCustomer('name:a & b');
+ assert.equal(c.state.reportsRange,'monthly');
+ assert.equal(c.reportCustomerQuery(new URLSearchParams({range:'custom-month',period:'2026-09'})).get('customer'),'name:a & b');
+ await c.selectReportCustomer('');
+ assert.equal(c.reportCustomerQuery(new URLSearchParams({range:'daily'})).has('customer'),false);
+ assert.deepEqual(steps,['persist','load','persist','load','persist','load']);
+});

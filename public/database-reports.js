@@ -85,7 +85,7 @@
       <div class="db-report-order-scroll"><table class="db-report-mini-table"><thead><tr><th>Order / date</th><th>Customer / job</th><th>Gross sales</th><th>Net sales</th><th>Known cost</th><th>Gross profit</th><th>Margin</th></tr></thead><tbody id="db-report-orders"></tbody></table></div>
       <div id="db-report-order-totals" role="status"></div></section>`);
     const insights=document.querySelector('#db-reports-view .db-report-insights');
-    if(insights){const details=document.createElement('details');details.className='db-report-detail-toggle';details.innerHTML='<summary>Customers and order types</summary>';insights.before(details);details.append(insights);}
+    if(insights){const details=document.createElement('details');details.className='db-report-detail-toggle db-report-contributions-toggle';details.innerHTML='<summary>Customers and order types</summary>';insights.before(details);details.append(insights);}
     $('db-report-group').addEventListener('change', () => { weekly = $('db-report-group').value === 'week'; selected = null; renderGraph(); renderOrders(); });
     $('db-report-clear-date').addEventListener('click', () => { selected = null; renderOrders(); });
     for (const id of ['db-report-order-type', 'db-report-order-filter', 'db-report-basis']) $(id).addEventListener('change', renderOrders);
@@ -113,7 +113,7 @@
   function render(report, compared, renderChart) {
     mount(); if (!mounted) return;
     data = report; comparison = compared; draw = renderChart;
-    const selection = [report.periodStart, report.periodEnd, report.grain, compared?.secondary?.periodStart, compared?.secondary?.periodEnd].join('|');
+    const selection = [report.customerKey, report.periodStart, report.periodEnd, report.grain, compared?.secondary?.periodStart, compared?.secondary?.periodEnd].join('|');
     if (selection !== lastSelection) {
       selected = null; $('db-report-order-filter').value = 'all'; $('db-report-order-search').value = ''; $('db-report-order-type').value = '';
     }
