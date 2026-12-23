@@ -161,6 +161,7 @@ async function selectDashboardJobsForStockOrdered(client, sourceOrderIds) {
             j.dashboard_status,
             j.dashboard_type,
             j.proof_approved,
+            j.is_complete,
             s.group_id,
             s.item_name,
             s.column_values,
@@ -168,6 +169,7 @@ async function selectDashboardJobsForStockOrdered(client, sourceOrderIds) {
      FROM database_jobs j
      LEFT JOIN test_dashboard_job_state s ON s.source_order_id = j.source_order_id
      WHERE j.source_order_id = ANY($1::int[])
+     ORDER BY j.source_order_id
      FOR UPDATE OF j`,
     [sourceOrderIds]
   );
@@ -1622,6 +1624,16 @@ router.post('/api/database/stock-ordering/mark-ordered', async (req, res) => {
     return res.status(400).json({ error: `Cannot mark more than ${MAX_STOCK_ORDERING_MARK_IDS} jobs at once` });
   }
 
+  const external = req.body?.external === true;
+  if (external) {
+    try {
+      await ensureStockOrderingBasketTables(pool);
+    } catch (err) {
+      console.error('Failed to prepare Ralawise basket tracking', err);
+      return res.status(500).json({ error: 'Failed to verify supplier basket status' });
+    }
+  }
+
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -1636,6 +1648,43 @@ router.post('/api/database/stock-ordering/mark-ordered', async (req, res) => {
         error: 'One or more stock ordering jobs were not found',
         missingSourceOrderIds: missingIds,
       });
+    }
+
+    if (external) {
+      // The job rows are locked before supplier audit reads, matching the
+      // Ralawise basket routes. Never conceal a potentially outstanding basket.
+      const audits = await client.query(
+        `SELECT source_order_id FROM database_ralawise_basket_jobs
+         WHERE source_order_id = ANY($1::int[]) FOR UPDATE`,
+        [sourceOrderIds]
+      );
+      const stock = await client.query(
+        `SELECT DISTINCT source_order_id FROM database_job_line_items
+         WHERE source_order_id = ANY($1::int[])
+           AND is_non_deliverable IS NOT TRUE AND is_internal IS NOT TRUE
+           AND (source_product_id IS NOT NULL
+             OR NULLIF(BTRIM(pencarrie_sku), '') IS NOT NULL
+             OR NULLIF(TRIM(COALESCE(style_code, '')), '') IS NOT NULL
+             OR NULLIF(TRIM(COALESCE(style_name, '')), '') IS NOT NULL)`,
+        [sourceOrderIds]
+      );
+      const auditedIds = new Set(audits.rows.map((row) => Number(row.source_order_id)));
+      const stockIds = new Set(stock.rows.map((row) => Number(row.source_order_id)));
+      const blocked = result.rows.filter((row) =>
+        auditedIds.has(Number(row.source_order_id))
+        || !stockIds.has(Number(row.source_order_id))
+        || row.is_complete === true || row.archived === true
+        || stockOrderingJobIsClosed(row)
+        || /gift/i.test(`${row.order_type || ''} ${row.order_type_abbr || ''}`)
+        || String(row.order_type_abbr || '').toLowerCase() === 'g'
+      );
+      if (blocked.length) {
+        await client.query('ROLLBACK');
+        return res.status(409).json({
+          error: 'Selected jobs are no longer eligible to clear. Review Ralawise basket attempts and refresh Stock Ordering before trying again.',
+          blockedSourceOrderIds: blocked.map((row) => row.source_order_id),
+        });
+      }
     }
 
     const updatedJobs = await applyStockOrderedStatus(client, result.rows);

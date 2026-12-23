@@ -476,6 +476,7 @@
       stockOrderingBody: document.getElementById('db-stock-ordering-body'),
       stockOrderingSummary: document.getElementById('db-stock-ordering-summary'),
       stockOrderingCreate: document.querySelector('[data-db-action="create-stock-ordering"]'),
+      stockOrderingClear: document.querySelector('[data-db-action="clear-stock-ordering"]'),
       stylesSearch: document.getElementById('db-styles-search'),
       stylesSort: document.getElementById('db-styles-sort'),
       stylesSummary: document.getElementById('db-styles-summary'),
@@ -1181,6 +1182,11 @@
     if (action === 'stock-ordering') {
       await flushOrderAutosaves();
       showStockOrdering();
+      return;
+    }
+    if (action === 'clear-stock-ordering') {
+      await flushOrderAutosaves();
+      await clearSelectedStockOrderingJobs();
       return;
     }
     if (action === 'create-stock-ordering') {
@@ -6340,7 +6346,7 @@
       : ralawise.error || (needsUpdate
         ? 'The saved order items have changed since this job was added to Ralawise'
         : '');
-    const ralawiseDisabled = syncing || (ralawise.alreadyBasketed
+    const ralawiseDisabled = state.stockOrderingStatusSaving || syncing || (ralawise.alreadyBasketed
       ? !needsUpdate || !ralawise.updateEligible
       : !ralawise.eligible);
     return `
@@ -6523,7 +6529,7 @@
 
   async function syncStockOrderingJobToRalawise(sourceOrderId) {
     const id = String(sourceOrderId || '');
-    if (!id || state.stockOrderingRalawiseAddingIds.has(id)) return;
+    if (!id || state.stockOrderingStatusSaving || state.stockOrderingRalawiseAddingIds.has(id)) return;
     const job = (state.stockOrderingJobs || []).find((item) => String(item.source_order_id || '') === id);
     if (!job) return;
     const isUpdate = Boolean(job.ralawiseBasket?.alreadyBasketed && job.ralawiseBasket?.needsUpdate);
@@ -6586,7 +6592,47 @@
       els.stockOrderingSummary.textContent = `${formatNumber(selectedCount)} selected`;
     }
     if (els.stockOrderingCreate) {
-      els.stockOrderingCreate.disabled = selectedCount < 1;
+      els.stockOrderingCreate.disabled = selectedCount < 1 || state.stockOrderingStatusSaving;
+    }
+    if (els.stockOrderingClear) {
+      const selectedJobs = selectedStockOrderingJobs();
+      const eligible = selectedJobs.length > 0 && selectedJobs.every(canClearStockOrderingJob);
+      els.stockOrderingClear.disabled = state.stockOrderingStatusSaving || !eligible;
+      els.stockOrderingClear.textContent = state.stockOrderingStatusSaving ? 'Clearing…' : 'Clear';
+      els.stockOrderingClear.title = selectedJobs.length && !eligible
+        ? 'Deselect jobs with a Ralawise basket or attempted supplier order; review those first.'
+        : 'Mark selected jobs as stock ordered outside Ralawise';
+    }
+  }
+
+  function canClearStockOrderingJob(job) {
+    const ralawise = job.ralawiseBasket || {};
+    return ralawise.status === 'pending'
+      && !ralawise.alreadyBasketed && !ralawise.busy
+      && !state.stockOrderingRalawiseAddingIds.has(String(job.source_order_id));
+  }
+
+  async function clearSelectedStockOrderingJobs() {
+    if (state.stockOrderingStatusSaving) return;
+    const jobs = selectedStockOrderingJobs();
+    if (!jobs.length || !jobs.every(canClearStockOrderingJob)) return;
+    if (!window.confirm(`Mark ${jobs.length} selected job${jobs.length === 1 ? '' : 's'} as STOCK ORDERED? Confirm all stock has already been ordered outside Ralawise. No supplier order will be placed.`)) return;
+    state.stockOrderingStatusSaving = true;
+    renderStockOrderingJobs();
+    try {
+      const data = await fetchJson('/api/database/stock-ordering/mark-ordered', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sourceOrderIds: jobs.map((job) => job.source_order_id), external: true }),
+      });
+      const updatedJobs = data.updatedJobs || [];
+      removeStockOrderedJobsFromStockOrderingList(updatedJobs);
+      updateCachedDashboardStatusForJobs(updatedJobs, STOCK_ORDERED_STATUS_LABEL);
+    } catch (err) {
+      alert(err.message || 'Failed to mark selected jobs as stock ordered');
+    } finally {
+      state.stockOrderingStatusSaving = false;
+      if (state.activeView === 'stock-ordering') renderStockOrderingJobs();
     }
   }
 
@@ -7181,6 +7227,7 @@
     } finally {
       state.stockOrderingStatusSaving = false;
       setOrderAckActionSaving(false);
+      if (state.activeView === 'stock-ordering') renderStockOrderingJobs();
     }
   }
 
