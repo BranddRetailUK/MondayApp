@@ -22,7 +22,7 @@
   const DATABASE_STATUS_UPDATES_POLL_MS = 5000;
   const DATABASE_CUSTOMER_SORTS = new Set(['recent', 'active', 'az', 'za']);
   const DATABASE_STYLE_SORTS = new Set(['most-used', 'highest-price', 'lowest-price', 'az', 'za']);
-  const DATABASE_REPORT_RANGES = new Set(['daily', 'weekly', 'monthly', 'yearly', 'mtd', 'ytd', 'last12']);
+  const DATABASE_REPORT_RANGES = new Set(['daily', 'weekly', 'monthly', 'yearly', 'mtd', 'ytd', 'last12', 'alltime']);
   const DATABASE_REPORT_COMPARE_MODES = new Set(['month', 'year']);
   const DATABASE_RESTRICTED_HOME_USERS = new Set(['ultimate packing', 'lubos svorad']);
   const DATABASE_RESTRICTED_HOME_VIEWS = new Set(['reports', 'stock-ordering', 'to-invoice', 'users']);
@@ -3394,7 +3394,7 @@
     const xFor = (index) => series.length === 1
       ? margin.left + (plotWidth / 2)
       : margin.left + (index / (series.length - 1)) * plotWidth;
-    const yFor = (value) => margin.top + ((bounds.max - value) / (bounds.max - bounds.min)) * plotHeight;
+    const yFor = (value) => margin.top + ((bounds.max - Math.max(0, value)) / bounds.max) * plotHeight;
     const zeroY = yFor(0);
     const points = values.map((value, index) => ({ x: xFor(index), y: yFor(value), value, index }));
     const path = points.map((point, index) => `${index ? 'L' : 'M'} ${point.x.toFixed(2)} ${point.y.toFixed(2)}`).join(' ');
@@ -3433,7 +3433,7 @@
 
     els.reportsChart.setAttribute('aria-label', `${metric.label} for ${rangeLabel || 'selected period'}: ${formatDatabaseReportMetricValue(total, metric)}`);
     els.reportsChart.innerHTML = `
-      <desc>${escapeHtml(metric.label)} plotted by ${escapeHtml(grain || 'period')}, with exact values available on each point.</desc>
+      <desc>${escapeHtml(metric.label)} plotted by ${escapeHtml(grain || 'period')}, with exact values available on each point. Negative figures are plotted at zero.</desc>
       ${tickMarkup}
       <line class="db-report-chart-axis" x1="${margin.left}" y1="${zeroY.toFixed(2)}" x2="${width - margin.right}" y2="${zeroY.toFixed(2)}"></line>
       <path class="db-report-chart-area" d="${area}"></path>
@@ -3471,7 +3471,7 @@
     const xFor = (index) => pointCount === 1
       ? margin.left + (plotWidth / 2)
       : margin.left + (index / (pointCount - 1)) * plotWidth;
-    const yFor = (value) => margin.top + ((bounds.max - value) / (bounds.max - bounds.min)) * plotHeight;
+    const yFor = (value) => margin.top + ((bounds.max - Math.max(0, value)) / bounds.max) * plotHeight;
     const zeroY = yFor(0);
     const lineMarkup = (values, label, className) => {
       if (!values.length) return '';
@@ -3510,7 +3510,7 @@
       `${metric.label}: ${comparison.primary.rangeLabel} ${formatDatabaseReportMetricValue(primaryTotal, metric)}, ${comparison.secondary.rangeLabel} ${formatDatabaseReportMetricValue(secondaryTotal, metric)}`
     );
     els.reportsChart.innerHTML = `
-      <desc>${escapeHtml(metric.label)} comparison with aligned ${comparison.mode === 'month' ? 'days of month' : 'months of year'} and exact values on every point.</desc>
+      <desc>${escapeHtml(metric.label)} comparison with aligned ${comparison.mode === 'month' ? 'days of month' : 'months of year'} and exact values on every point. Negative figures are plotted at zero.</desc>
       ${tickMarkup}
       <line class="db-report-chart-axis" x1="${margin.left}" y1="${zeroY.toFixed(2)}" x2="${width - margin.right}" y2="${zeroY.toFixed(2)}"></line>
       ${lineMarkup(primaryValues, comparison.primary.rangeLabel, 'is-primary')}
@@ -3549,6 +3549,7 @@
     let period = report.rangeLabel || 'Selected period';
     if (report.range === 'custom-month') period = `Monthly · ${report.rangeLabel}`;
     else if (report.range === 'custom-year') period = `Yearly · ${report.rangeLabel}`;
+    else if (report.range === 'alltime' && start && end) period = `All time · ${start.slice(0,4)}${sameYear ? '' : ' – '+end.slice(0,4)}`;
     else if (dates) period = `${period} · ${dates}`;
     return `${metricLabel} · ${period}`;
   }
@@ -3565,7 +3566,8 @@
   function reportMetricAxisBounds(metricKey, ...plottedSeries) {
     const rows = plottedSeries.flat();
     // All currency metrics share the extent of the current plotted buckets,
-    // including the comparison/invoiced line and any negative values.
+    // including the comparison/invoiced line. Negative values remain in the
+    // data/hover and totals, but the visual axis and markers start at zero.
     // Orders are counts, so they intentionally use a separate numeric axis.
     if (!DATABASE_REPORT_METRICS[metricKey]?.currency) {
       return reportCountAxisBounds(rows.map(point => reportNumber(point.orderCount)), 4);
@@ -3577,18 +3579,13 @@
   }
 
   function reportAxisBounds(values, tickCount) {
-    let minimum = Math.min(0, ...values);
-    let maximum = Math.max(0, ...values);
-    if (minimum === maximum) maximum = minimum + 1;
-    const roughStep = (maximum - minimum) / tickCount;
+    const maximum = Math.max(1, ...values);
+    const roughStep = maximum / tickCount;
     const magnitude = 10 ** Math.floor(Math.log10(Math.max(roughStep, Number.EPSILON)));
     const normalized = roughStep / magnitude;
     const multiplier = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 2.5 ? 2.5 : normalized <= 5 ? 5 : 10;
     const step = multiplier * magnitude;
-    minimum = Math.floor(minimum / step) * step;
-    maximum = Math.ceil(maximum / step) * step;
-    if (minimum === maximum) maximum = minimum + step;
-    return { min: minimum, max: maximum };
+    return { min: 0, max: Math.ceil(maximum / step) * step };
   }
 
   function reportCountAxisBounds(values, tickCount) {
@@ -3615,6 +3612,7 @@
   function formatReportBucketLabel(value, grain, verbose = false) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return String(value || '');
+    if (grain === 'year') return String(value).slice(0, 4);
     if (grain === 'hour') {
       return new Intl.DateTimeFormat('en-GB', {
         hour: '2-digit',
@@ -9908,6 +9906,7 @@
   function financialReportGrainLabel(grain) {
     if (grain === 'hour') return 'hour';
     if (grain === 'month') return 'month';
+    if (grain === 'year') return 'year';
     return 'day';
   }
 

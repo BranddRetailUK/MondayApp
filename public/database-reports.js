@@ -12,7 +12,8 @@
   const stamp = value => value.toISOString().slice(0, 19);
   function bucketEnd(start, grain) {
     const d = date(start);
-    if (grain === 'month') d.setUTCMonth(d.getUTCMonth() + 1);
+    if (grain === 'year') d.setUTCFullYear(d.getUTCFullYear() + 1);
+    else if (grain === 'month') d.setUTCMonth(d.getUTCMonth() + 1);
     else if (grain === 'hour') d.setUTCHours(d.getUTCHours() + 1);
     else d.setUTCDate(d.getUTCDate() + 1);
     return stamp(d);
@@ -80,7 +81,7 @@
       // report with day buckets stays compact.
       if (key !== 'netSales' && key !== 'grossSales') keys.push('netSales');
       if (key !== 'orderCount') keys.push('orderCount');
-      if (grain === 'month') {
+      if (grain === 'month' || grain === 'year') {
         for (const extra of ['netSales', 'grossSales', 'averageNetOrder']) {
           if (!keys.includes(extra)) keys.push(extra);
         }
@@ -98,6 +99,7 @@
     const costShown = keys.some(k => k === 'costOfGoods' || k === 'grossProfit');
     const pricesShown = keys.some(k => ['netSales','grossSales','vat','grossProfit','averageNetOrder'].includes(k));
     const warnings = [];
+    if (key !== 'orderCount' && numeric(point[key]) < 0) warnings.push('Negative value plotted at zero');
     if (pricesShown && numeric(point.missingPriceLines)) warnings.push('Missing prices');
     if (costShown && numeric(point.missingCostLines)) warnings.push('Missing costs');
     return { rows, warning: warnings.join(' · ') };
@@ -106,7 +108,7 @@
   if (typeof module === 'object' && module.exports) { module.exports = core; return; }
 
   const $ = id => document.getElementById(id);
-  let data, comparison, draw, chartMetric = 'netSales', series = [], selected = null, mounted = false, lastSelection = '';
+  let data, comparison, draw, chartMetric = 'netSales', series = [], selected = null, mounted = false, lastSelection = '', orderPage = 0;
   function mount() {
     if (mounted) return;
     const chartPanel = document.querySelector('#db-reports-view .db-report-chart-panel');
@@ -120,12 +122,14 @@
       <p id="db-report-order-basis" hidden></p>
       <div class="db-report-order-filters"><label>Basis <select id="db-report-basis"><option value="orders">Orders booked</option><option value="invoiced">Invoiced sales</option><option value="uninvoiced">Uninvoiced orders</option></select></label><label>Search <input id="db-report-order-search" type="search" placeholder="Customer, order or job"></label><label>Type <select id="db-report-order-type"><option value="">All types</option></select></label><label>Show <select id="db-report-order-filter"><option value="all">All orders</option><option value="low">Margin below 25%</option><option value="missing">Missing costs / prices</option></select></label><button id="db-report-csv" class="db-toolbar-button" type="button">Export CSV</button></div>
       <div class="db-report-order-scroll"><table class="db-report-mini-table"><thead><tr><th>Order / date</th><th>Customer / job</th><th>Gross sales</th><th>Net sales</th><th>Known cost</th><th>Gross profit</th><th>Margin</th></tr></thead><tbody id="db-report-orders"></tbody></table></div>
-      <div id="db-report-order-totals" role="status"></div></section>`);
+      <div id="db-report-order-totals" role="status"></div><div id="db-report-order-pagination" class="db-report-order-pagination" hidden><button id="db-report-order-prev" class="db-toolbar-button" type="button">Previous</button><span id="db-report-order-page" role="status"></span><button id="db-report-order-next" class="db-toolbar-button" type="button">Next</button></div></section>`);
     const insights=document.querySelector('#db-reports-view .db-report-insights');
     if(insights){const details=document.createElement('details');details.className='db-report-detail-toggle db-report-contributions-toggle';details.innerHTML='<summary>Customers and order types</summary>';insights.before(details);details.append(insights);}
     $('db-report-clear-date').addEventListener('click', () => { selected = null; renderOrders(); });
     for (const id of ['db-report-order-type', 'db-report-order-filter', 'db-report-basis']) $(id).addEventListener('change', renderOrders);
     $('db-report-order-search').addEventListener('input', renderOrders);
+    $('db-report-order-prev').addEventListener('click', () => {orderPage--; renderOrders(false);});
+    $('db-report-order-next').addEventListener('click', () => {orderPage++; renderOrders(false);});
     $('db-report-csv').addEventListener('click', () => {
       const url = URL.createObjectURL(new Blob([csv(visibleOrders())], { type: 'text/csv;charset=utf-8' }));
       const link = document.createElement('a');
@@ -189,6 +193,7 @@
   function label(point, grain = data.grain) {
     const formatter = new Intl.DateTimeFormat('en-GB', {day:'numeric',month:'short',year:'numeric', ...(grain==='hour'?{hour:'2-digit',minute:'2-digit',hour12:false}:{}),timeZone:'UTC'});
     if (point.bucketEnd) return `${formatter.format(date(point.bucketStart))} – ${formatter.format(new Date(date(point.bucketEnd).getTime()-86400000))}`;
+    if (grain==='year') return String(point.bucketStart).slice(0,4);
     if (grain==='month') return new Intl.DateTimeFormat('en-GB',{month:'long',year:'numeric',timeZone:'UTC'}).format(date(point.bucketStart));
     return formatter.format(date(point.bucketStart));
   }
@@ -244,14 +249,25 @@
   }
   function activeOrders(){return $('db-report-basis').value==='orders'?(data?.orders||[]):data?.[$('db-report-basis').value]?.orders||[];}
   function visibleOrders() { return filterOrders(activeOrders(),{bucket:selected,grain:data?.grain,type:$('db-report-order-type').value,query:$('db-report-order-search').value,mode:$('db-report-order-filter').value}).sort((a,b)=>String(b.salesAt).localeCompare(String(a.salesAt))||numeric(b.orderNo)-numeric(a.orderNo)); }
-  function renderOrders() {
+  function renderOrders(resetPage = true) {
     if (!data) return;
+    if (resetPage) orderPage = 0;
     const orders=visibleOrders(),s=totals(orders);
+    // Lifetime history can include tens of thousands of orders. Render only one
+    // page at a time, but keep search, totals, CSV and date drilldowns uncapped.
+    const pageSize = data.range === 'alltime' ? 100 : Math.max(1, orders.length);
+    const pageCount = Math.max(1, Math.ceil(orders.length / pageSize));
+    orderPage = Math.max(0, Math.min(orderPage, pageCount - 1));
+    const page = orders.slice(orderPage * pageSize, (orderPage + 1) * pageSize);
+    $('db-report-order-pagination').hidden = pageCount <= 1;
+    $('db-report-order-prev').disabled = orderPage === 0;
+    $('db-report-order-next').disabled = orderPage >= pageCount - 1;
+    $('db-report-order-page').textContent = `${orderPage + 1} / ${pageCount}`;
     $('db-report-order-heading').textContent=`${$('db-report-basis').selectedOptions[0].textContent}${selected?' · '+label(selected):''}`;
     $('db-report-order-basis').textContent=`${comparison?'Primary period: ':''}${data.rangeLabel || ''} · ${data.periodStart} – ${data.periodEnd} · ${$('db-report-basis').value==='invoiced'?'Invoice date':'Order date'} · Internal lines excluded`;
     $('db-report-clear-date').hidden=!selected;
     const cell=(name,value)=>`<td data-label="${name}">${value}</td>`;
-    $('db-report-orders').innerHTML=orders.map(o=>{
+    $('db-report-orders').innerHTML=page.map(o=>{
       const incomplete=numeric(o.missingCostLines)||numeric(o.missingPriceLines);
       return '<tr>'+cell('Order / date',`<strong>#${escape(o.orderNo || o.sourceOrderId)}</strong><small>${escape(o.salesAt?.slice(0,10) || '—')}</small>`)+cell('Customer / job',`${escape(o.customerName)}<small>${escape(o.jobTitle)} · ${escape(o.orderType)}</small>`)+cell('Gross sales',money(o.grossSales))+cell('Net sales',money(o.netSales))+cell('Known cost',`${money(o.costOfGoods)}${numeric(o.missingCostLines)?'<small class="db-report-warning">Missing costs</small>':''}${numeric(o.missingPriceLines)?'<small class="db-report-warning">Missing prices</small>':''}`)+cell('Gross profit',`${money(o.grossProfit)}${incomplete?' *':''}`)+cell('Margin',incomplete?'Provisional':`<span class="${margin(o)!==null&&margin(o)<25?'db-report-warning':''}">${marginText(o)}</span>`)+'</tr>';
     }).join('')||'<tr><td colspan="7">No orders match these filters.</td></tr>';

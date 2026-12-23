@@ -108,6 +108,15 @@ const DATABASE_REPORT_PERIODS = Object.freeze({
     startSql: "DATE_TRUNC('year', CURRENT_TIMESTAMP AT TIME ZONE 'Europe/London')",
     endSql: "DATE_TRUNC('day', CURRENT_TIMESTAMP AT TIME ZONE 'Europe/London') + INTERVAL '1 day'",
   }),
+  alltime: Object.freeze({
+    label: 'All time',
+    description: 'All time',
+    grain: 'year',
+    stepSql: "INTERVAL '1 year'",
+    // The earliest included order or numbered invoice is resolved per customer scope.
+    startSql: "DATE_TRUNC('year', CURRENT_TIMESTAMP AT TIME ZONE 'Europe/London')",
+    endSql: "DATE_TRUNC('day', CURRENT_TIMESTAMP AT TIME ZONE 'Europe/London') + INTERVAL '1 day'",
+  }),
   last12: Object.freeze({
     label: 'Last 12 months',
     description: 'Rolling 12 months',
@@ -616,7 +625,7 @@ function parseReportCustomer(raw) {
 }
 
 router.get('/api/database/reports', async (req, res) => {
-  const period = resolveDatabaseReportPeriod(req.query.range, req.query.period, req.query.year);
+  let period = resolveDatabaseReportPeriod(req.query.range, req.query.period, req.query.year);
   if (!period) {
     res.status(400).json({ error: 'Invalid financial report period' });
     return;
@@ -627,6 +636,25 @@ router.get('/api/database/reports', async (req, res) => {
   const customerScope = customer.filter;
 
   try {
+    if (rangeKey === 'alltime') {
+      // Both the booked and invoiced series must use identical year buckets.
+      // Customer-scoped boundaries cannot reveal earlier activity of other customers.
+      const earliest = await pool.query(`
+        SELECT TO_CHAR(MIN(activity_date), 'YYYY-MM-DD') AS first_date
+        FROM (
+          SELECT MIN(COALESCE(j.order_date, j.created_at_source)) AS activity_date
+          FROM database_jobs j
+          WHERE COALESCE(j.order_date, j.created_at_source) < ${period.endSql} ${customerScope}
+          UNION ALL
+          SELECT MIN(j.invoice_date) AS activity_date
+          FROM database_jobs j
+          WHERE j.invoice_no IS NOT NULL AND j.invoice_date < ${period.endSql} ${customerScope}
+        ) activity`, customer.params);
+      const firstDate = earliest.rows[0]?.first_date;
+      if (typeof firstDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(firstDate)) {
+        period = { ...period, startSql: `TIMESTAMP '${firstDate}'` };
+      }
+    }
     const reportFor = (basis, reportPeriod = period) => {
       const salesDate = basis === 'invoiced' ? 'j.invoice_date' : 'COALESCE(j.order_date, j.created_at_source)';
       const statusFilter = basis === 'invoiced' ? 'AND j.invoice_no IS NOT NULL'

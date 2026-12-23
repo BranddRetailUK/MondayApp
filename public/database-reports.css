@@ -237,7 +237,7 @@
 @container report-toolbar (min-width:1280px){
  #tab-database #db-reports-view .db-reports-toolbar:not(:has(#db-report-compare-months:not([hidden]))){grid-template-columns:max-content max-content minmax(0,1fr);grid-template-areas:"title dates controls"}
 }
-@container report-toolbar (min-width:1520px){
+@container report-toolbar (min-width:1580px){
  #tab-database #db-reports-view .db-reports-toolbar{grid-template-columns:max-content max-content minmax(0,1fr);grid-template-areas:"title dates controls"}
 }
 @media (max-width:720px),(max-width:960px) and (max-height:520px){
@@ -251,4 +251,12 @@
  #tab-database #db-reports-view .db-report-date-controls .db-report-year-control{margin-top:0}
  #tab-database #db-reports-view .db-report-compare-toolbar{width:100%}
  #tab-database #db-reports-view .db-report-compare-month-box{grid-template-columns:minmax(0,1fr) minmax(60px,72px)}
+}
+
+#db-reports-view .db-report-order-pagination{display:flex;justify-content:flex-end;align-items:center;gap:10px;padding-top:8px}
+#db-reports-view .db-report-order-pagination[hidden]{display:none}
+/* The eighth time filter still fits beside the title on typical laptop widths. */
+@container report-toolbar (min-width:960px) and (max-width:1120px){
+ #tab-database #db-reports-view .db-report-range-buttons .db-toolbar-button{padding-inline:2px}
+ #tab-database #db-reports-view .db-report-mode-buttons .db-toolbar-button{padding-inline:5px}
 }

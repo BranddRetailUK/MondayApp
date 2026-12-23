@@ -71,6 +71,20 @@ app.get('/api/database/reports/customers', (_req,res) => res.json({
 }));
 app.get('/api/database/reports', (req, res) => {
   const selected = customers.find(c => c.customer_key === req.query.customer);
+  if (req.query.range === 'alltime') {
+    const startYear = selected ? 2022 : 2018;
+    const orders = Array.from({length:selected ? 12 : 125}, (_,i)=>{
+      const year = startYear+i%(2027-startYear);
+      const netSales = 500*(i+1);
+      const costOfGoods = year===2023 ? netSales+500 : netSales*.4;
+      return {sourceOrderId:90001+i,orderNo:90001+i,customerName:selected?.business_name||'Fictional customer',jobTitle:'Sample job',orderType:'Printing',salesAt:`${year}-06-01T12:00:00`,netSales,grossSales:netSales*1.2,vat:netSales*.2,costOfGoods,grossProfit:netSales-costOfGoods,orderCount:1};
+    });
+    const summarize = rows => Object.fromEntries(['grossSales','netSales','vat','costOfGoods','grossProfit','orderCount'].map(key=>[key,rows.reduce((sum,row)=>sum+row[key],0)]));
+    const series = Array.from({length:2027-startYear},(_,i)=>({bucketStart:`${startYear+i}-01-01T00:00:00`,...summarize(orders.filter(o=>o.salesAt.startsWith(String(startYear+i))))}));
+    const summary=summarize(orders);
+    return res.json({range:'alltime',rangeLabel:'All time',rangeDescription:'All time',grain:'year',periodStart:`${startYear}-06-01`,periodEnd:'2026-12-23',availableYears:series.map(p=>Number(p.bucketStart.slice(0,4))),customerKey:selected?.customer_key||null,summary,series,orders,topCustomers:[],orderTypes:[],
+      customerOverview:selected?{customerName:selected.business_name,last12:{netSales:2000,grossSales:2400,orderCount:4},latestOrder:{sourceOrderId:selected.latest_source_order_id,orderNo:selected.latest_order_no,orderDate:selected.latest_order_date,jobTitle:selected.latest_job_title}}:null});
+  }
   // Distinct, explicitly fictional values for comparison-card and period-picker QA.
   const yearMatch = req.query.range === 'custom-year' && /^\d{4}$/.test(req.query.period || '');
   const monthMatch = req.query.range === 'custom-month' && /^\d{4}-(0[1-9]|1[0-2])$/.test(req.query.period || '');
